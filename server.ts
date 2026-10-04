@@ -681,6 +681,8 @@ app.post('/api/admin/cakes', requireAdminAuth, async (req, res) => {
     if (!addOnsV.valid) return res.status(400).json({ error: getError(addOnsV) });
     const itemType = sanitize(req.body.itemType) || 'cake';
     if (!['cake', 'biscuit'].includes(itemType)) return res.status(400).json({ error: 'Item type must be "cake" or "biscuit".' });
+    const dietary = sanitize(req.body.dietary) || 'eggless';
+    if (!['eggless', 'egg'].includes(dietary)) return res.status(400).json({ error: 'Dietary must be "eggless" or "egg".' });
 
     const created = await createCakeInDb({
       name: nameV.value,
@@ -692,6 +694,7 @@ app.post('/api/admin/cakes', requireAdminAuth, async (req, res) => {
       addOns: addOnsV.value,
       category: catV.value || 'Classic',
       itemType: itemType as 'cake' | 'biscuit',
+      dietary: dietary as 'eggless' | 'egg',
       isAvailable: true
     });
     res.status(201).json({ success: true, cake: created });

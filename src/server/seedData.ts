@@ -15,6 +15,7 @@ export const INITIAL_CAKES: Omit<CakeDocument, '_id'>[] = [
     isAvailable: true,
     category: 'Fruit Pastries',
     itemType: 'cake',
+    dietary: 'eggless',
     weights: [
       { key: '0.5kg', price: 260 },
       { key: '1kg', price: 470 },
@@ -50,6 +51,7 @@ export const INITIAL_CAKES: Omit<CakeDocument, '_id'>[] = [
     isAvailable: true,
     category: 'Fruit Pastries',
     itemType: 'cake',
+    dietary: 'eggless',
     weights: [
       { key: '0.5kg', price: 260 },
       { key: '1kg', price: 470 },
@@ -84,6 +86,7 @@ export const INITIAL_CAKES: Omit<CakeDocument, '_id'>[] = [
     isAvailable: true,
     category: 'Fruit Pastries',
     itemType: 'cake',
+    dietary: 'eggless',
     weights: [
       { key: '0.5kg', price: 260 },
       { key: '1kg', price: 470 },
@@ -118,6 +121,7 @@ export const INITIAL_CAKES: Omit<CakeDocument, '_id'>[] = [
     isAvailable: true,
     category: 'Classic',
     itemType: 'cake',
+    dietary: 'eggless',
     weights: [
       { key: '0.5kg', price: 280 },
       { key: '1kg', price: 500 },
@@ -152,6 +156,7 @@ export const INITIAL_CAKES: Omit<CakeDocument, '_id'>[] = [
     isAvailable: true,
     category: 'Chocolate',
     itemType: 'cake',
+    dietary: 'egg',
     weights: [
       { key: '0.5kg', price: 280 },
       { key: '1kg', price: 500 },
@@ -186,6 +191,7 @@ export const INITIAL_CAKES: Omit<CakeDocument, '_id'>[] = [
     isAvailable: true,
     category: 'Classic',
     itemType: 'cake',
+    dietary: 'eggless',
     weights: [
       { key: '0.5kg', price: 300 },
       { key: '1kg', price: 550 },
@@ -220,6 +226,7 @@ export const INITIAL_CAKES: Omit<CakeDocument, '_id'>[] = [
     isAvailable: true,
     category: 'Classic',
     itemType: 'cake',
+    dietary: 'egg',
     weights: [
       { key: '0.5kg', price: 340 },
       { key: '1kg', price: 620 },
@@ -254,6 +261,7 @@ export const INITIAL_CAKES: Omit<CakeDocument, '_id'>[] = [
     isAvailable: true,
     category: 'Premium',
     itemType: 'cake',
+    dietary: 'eggless',
     weights: [
       { key: '0.5kg', price: 370 },
       { key: '1kg', price: 670 },
@@ -288,6 +296,7 @@ export const INITIAL_CAKES: Omit<CakeDocument, '_id'>[] = [
     isAvailable: true,
     category: 'Chocolate',
     itemType: 'cake',
+    dietary: 'egg',
     weights: [
       { key: '0.5kg', price: 370 },
       { key: '1kg', price: 670 },
@@ -322,6 +331,7 @@ export const INITIAL_CAKES: Omit<CakeDocument, '_id'>[] = [
     isAvailable: true,
     category: 'Premium',
     itemType: 'cake',
+    dietary: 'eggless',
     weights: [
       { key: '0.5kg', price: 400 },
       { key: '1kg', price: 730 },
@@ -356,6 +366,7 @@ export const INITIAL_CAKES: Omit<CakeDocument, '_id'>[] = [
     isAvailable: true,
     category: 'Specialty',
     itemType: 'cake',
+    dietary: 'egg',
     weights: [
       { key: '0.5kg', price: 470 },
       { key: '1kg', price: 850 },
@@ -391,6 +402,7 @@ export const INITIAL_CAKES: Omit<CakeDocument, '_id'>[] = [
     isAvailable: true,
     category: 'Classic',
     itemType: 'cake',
+    dietary: 'eggless',
     weights: [
       { key: '0.5kg', price: 150 },
       { key: '1kg', price: 260 },
@@ -427,6 +439,7 @@ export const INITIAL_CAKES: Omit<CakeDocument, '_id'>[] = [
     isAvailable: true,
     category: 'Chocolate',
     itemType: 'cake',
+    dietary: 'egg',
     weights: [
       { key: '0.5kg', price: 180 },
       { key: '1kg', price: 320 },
@@ -465,6 +478,7 @@ export const INITIAL_CAKES: Omit<CakeDocument, '_id'>[] = [
     isAvailable: true,
     category: 'Butter',
     itemType: 'biscuit',
+    dietary: 'eggless',
     weights: [
       { key: '250g Pack', price: 180 },
       { key: '500g Pack', price: 340 },
@@ -495,6 +509,7 @@ export const INITIAL_CAKES: Omit<CakeDocument, '_id'>[] = [
     isAvailable: true,
     category: 'Chocolate',
     itemType: 'biscuit',
+    dietary: 'egg',
     weights: [
       { key: '250g Pack', price: 200 },
       { key: '500g Pack', price: 380 },
@@ -525,6 +540,7 @@ export const INITIAL_CAKES: Omit<CakeDocument, '_id'>[] = [
     isAvailable: true,
     category: 'Nutty',
     itemType: 'biscuit',
+    dietary: 'egg',
     weights: [
       { key: '250g Pack', price: 220 },
       { key: '500g Pack', price: 420 },
@@ -555,6 +571,7 @@ export const INITIAL_CAKES: Omit<CakeDocument, '_id'>[] = [
     isAvailable: true,
     category: 'Traditional',
     itemType: 'biscuit',
+    dietary: 'eggless',
     weights: [
       { key: '250g Pack', price: 170 },
       { key: '500g Pack', price: 320 },
@@ -583,6 +600,7 @@ export const INITIAL_CAKES: Omit<CakeDocument, '_id'>[] = [
     isAvailable: true,
     category: 'Nutty',
     itemType: 'biscuit',
+    dietary: 'eggless',
     weights: [
       { key: '250g Pack', price: 240 },
       { key: '500g Pack', price: 450 },
@@ -612,6 +630,7 @@ export const INITIAL_CAKES: Omit<CakeDocument, '_id'>[] = [
     isAvailable: true,
     category: 'Healthy',
     itemType: 'biscuit',
+    dietary: 'eggless',
     weights: [
       { key: '250g Pack', price: 190 },
       { key: '500g Pack', price: 360 },

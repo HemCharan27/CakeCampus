@@ -31,6 +31,7 @@ export interface CakeDocument {
   addOns: AddOnOption[];
   category?: string;
   itemType?: 'cake' | 'biscuit';
+  dietary?: 'eggless' | 'egg';
   createdAt?: string | Date;
   updatedAt?: string | Date;
 }

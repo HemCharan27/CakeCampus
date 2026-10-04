@@ -27,6 +27,7 @@ export interface CakeItem {
   isAvailable: boolean;
   category?: string;
   itemType?: 'cake' | 'biscuit';
+  dietary?: 'eggless' | 'egg';
   weights: WeightOption[];
   flavours: FlavourOption[];
   toppings: ToppingOption[];

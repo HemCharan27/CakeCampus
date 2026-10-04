@@ -8,28 +8,28 @@ export const Header: React.FC = () => {
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-40 bg-[#1A0A04]/96 backdrop-blur-md border-b border-[#5C2D14]/15 shadow-lg text-amber-50">
+    <header className="sticky top-0 z-40 bg-[#1A0A04]/96 backdrop-blur-md border-b border-[#5C2D14]/15 shadow-lg text-white">
       {/* Announcement bar */}
-      <div className="bg-[#5C2D14]/10 text-[#7C5542] text-xs py-1.5 px-4 text-center font-medium flex items-center justify-center gap-2 border-b border-[#5C2D14]/15">
-        <Clock className="w-3.5 h-3.5 shrink-0" />
-        <span>Pre-order Cutoff: Order before <strong>6:00 PM</strong> previous day</span>
-        <span className="hidden sm:inline opacity-40">•</span>
+      <div className="bg-[#5C2D14]/10 text-white text-xs py-1.5 px-4 text-center font-medium flex items-center justify-center gap-2 border-b border-[#5C2D14]/15">
+        <Clock className="w-3.5 h-3.5 shrink-0 text-white" />
+        <span>Pre-order Cutoff: Order before <strong className="text-white font-bold">6:00 PM</strong> previous day</span>
+        <span className="hidden sm:inline opacity-60">•</span>
         <span className="hidden sm:inline">
-          <MapPin className="w-3 h-3 inline mr-0.5" /> Pickup: <strong className="text-amber-200">{selectedCollege?.pickupPoint || 'CakeCampus Point'}</strong>
+          <MapPin className="w-3 h-3 inline mr-0.5 text-white" /> Pickup: <strong className="text-white font-bold">{selectedCollege?.pickupPoint || 'CakeCampus Point'}</strong>
         </span>
       </div>
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
         {/* Brand */}
         <button onClick={() => setCurrentScreen('home')} className="flex items-center gap-2.5 text-left focus:outline-none group cursor-pointer">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#5C2D14] to-[#3B1C0D] text-white shadow-lg shadow-[#5C2D14]/25 group-hover:scale-105 transition-transform font-bold">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#5C2D14] to-[#3B1C0D] text-white shadow-lg shadow-[#5C2D14]/25 group-hover:scale-105 transition-transform font-bold flex items-center justify-center shrink-0">
             <Cake className="w-5 h-5" />
           </div>
           <div>
-            <span className="text-xl font-black tracking-tight text-amber-100 block font-serif">
-              Cake<span className="text-brown-gradient">Campus</span>
+            <span className="text-xl font-black tracking-tight text-white block font-serif">
+              Cake<span className="text-white">Campus</span>
             </span>
-            <span className="text-[10px] text-[#5C2D14]/70 font-semibold tracking-wider uppercase block -mt-1">Order today, celebrate tomorrow</span>
+            <span className="text-[10px] text-white/90 font-semibold tracking-wider uppercase block -mt-1">Order today, celebrate tomorrow</span>
           </div>
         </button>
 
@@ -37,11 +37,11 @@ export const Header: React.FC = () => {
         {selectedCollege && (
           <button
             onClick={() => setCurrentScreen('college-select')}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#5C2D14]/10 hover:bg-[#5C2D14]/20 border border-[#5C2D14]/30 text-[#7C5542] text-xs font-bold transition-all cursor-pointer shadow-sm group hidden lg:flex"
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#5C2D14]/10 hover:bg-[#5C2D14]/20 border border-[#5C2D14]/30 text-white text-xs font-bold transition-all cursor-pointer shadow-sm group hidden lg:flex"
           >
-            <MapPin className="w-3.5 h-3.5 group-hover:scale-110 transition-transform" />
-            <span className="max-w-[140px] sm:max-w-[200px] truncate">{selectedCollege.name}</span>
-            <span className="text-[10px] font-normal text-[#5C2D14]/70 underline ml-0.5 hidden sm:inline">Change</span>
+            <MapPin className="w-3.5 h-3.5 group-hover:scale-110 transition-transform text-white" />
+            <span className="max-w-[140px] sm:max-w-[200px] truncate text-white">{selectedCollege.name}</span>
+            <span className="text-[10px] font-normal text-white underline ml-0.5 hidden sm:inline">Change</span>
           </button>
         )}
 
@@ -60,7 +60,7 @@ export const Header: React.FC = () => {
               className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
                 (currentScreen === s || (s === 'catalog' && currentScreen === 'cake-detail'))
                   ? 'bg-gradient-to-r from-[#5C2D14] to-[#3B1C0D] text-white font-bold shadow-sm'
-                  : 'text-amber-200/70 hover:text-amber-100'
+                  : 'text-white/80 hover:text-white'
               }`}
             >{label}</button>
           ))}
@@ -71,10 +71,10 @@ export const Header: React.FC = () => {
           {/* Admin Login Button */}
           <button
             onClick={() => setCurrentScreen('admin')}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#5C2D14]/10 hover:bg-[#5C2D14]/20 border border-[#5C2D14]/30 text-xs font-bold text-[#7C5542] shadow-sm transition-colors cursor-pointer mr-1"
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#5C2D14]/10 hover:bg-[#5C2D14]/20 border border-[#5C2D14]/30 text-xs font-bold text-white shadow-sm transition-colors cursor-pointer mr-1"
             title="Admin Dashboard"
           >
-            <Shield className="w-3.5 h-3.5 hidden sm:inline" /><span>Admin</span>
+            <Shield className="w-3.5 h-3.5 hidden sm:inline text-white" /><span>Admin</span>
           </button>
 
           {customerUser ? (
@@ -90,8 +90,8 @@ export const Header: React.FC = () => {
                     {customerUser.name.charAt(0).toUpperCase()}
                   </div>
                 )}
-                <span className="hidden sm:inline text-xs font-bold text-amber-100 max-w-[100px] truncate">{customerUser.name.split(' ')[0]}</span>
-                <ChevronDown className="w-3.5 h-3.5 text-[#5C2D14]/70 hidden sm:inline" />
+                <span className="hidden sm:inline text-xs font-bold text-white max-w-[100px] truncate">{customerUser.name.split(' ')[0]}</span>
+                <ChevronDown className="w-3.5 h-3.5 text-white hidden sm:inline" />
               </button>
 
               {isProfileMenuOpen && (
@@ -130,9 +130,9 @@ export const Header: React.FC = () => {
           ) : (
             <button
               onClick={() => { setAuthModalMode('login'); setIsAuthModalOpen(true); }}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#5C2D14]/10 hover:bg-[#5C2D14]/20 border border-[#5C2D14]/30 text-xs font-bold text-[#7C5542] shadow-sm transition-colors cursor-pointer"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#5C2D14]/10 hover:bg-[#5C2D14]/20 border border-[#5C2D14]/30 text-xs font-bold text-white shadow-sm transition-colors cursor-pointer"
             >
-              <User className="w-3.5 h-3.5" /><span>Sign In</span>
+              <User className="w-3.5 h-3.5 text-white" /><span>Sign In</span>
             </button>
           )}
 
@@ -144,7 +144,7 @@ export const Header: React.FC = () => {
             <ShoppingBag className="w-4 h-4" />
             <span className="hidden sm:inline">Cart</span>
             {cart.length > 0 && (
-              <span className="bg-[#1A0A04] text-[#7C5542] text-[11px] font-extrabold w-5 h-5 rounded-full flex items-center justify-center border border-[#5C2D14]/50">
+              <span className="bg-[#1A0A04] text-white text-[11px] font-extrabold w-5 h-5 rounded-full flex items-center justify-center border border-[#5C2D14]/50">
                 {cart.length}
               </span>
             )}

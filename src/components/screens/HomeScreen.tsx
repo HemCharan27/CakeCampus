@@ -2,6 +2,7 @@ import React from 'react';
 import { useApp } from '../../context/AppContext';
 import { Clock, Sparkles, ArrowRight, ChevronRight, Cake } from 'lucide-react';
 import { motion } from 'motion/react';
+import { DietaryBadge } from '../common/DietaryBadge';
 
 const DripDrop: React.FC<{ delay?: string; left?: string; color?: string }> = ({
   delay = '0s', left = '50%', color = '#5C2D14'
@@ -104,7 +105,7 @@ export const HomeScreen: React.FC = () => {
               </div>
               <div className="absolute bottom-4 left-4 right-4 bg-[#1A0A04]/90 backdrop-blur-md p-3.5 rounded-2xl border border-[#5C2D14]/30 shadow-xl flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-[#5C2D14]/20 text-[#7C5542] flex items-center justify-center text-lg border border-[#5C2D14]/30">??</div>
+                  <div className="w-10 h-10 rounded-xl bg-[#5C2D14]/20 text-[#7C5542] flex items-center justify-center text-lg border border-[#5C2D14]/30">🍰</div>
                   <div>
                     <h4 className="text-xs font-bold text-amber-100">Handcrafted Daily</h4>
                     <p className="text-[11px] text-[#5C2D14]/80">Pure Chocolate Ganache &amp; Cream</p>
@@ -116,7 +117,7 @@ export const HomeScreen: React.FC = () => {
             <div className="absolute -top-3 -right-3 w-14 h-14 rounded-full bg-gradient-to-br from-[#5C2D14] to-[#3B1C0D] text-white flex flex-col items-center justify-center shadow-lg border-2 border-[#7C5542]/60 text-center">
               <span className="text-[8px] font-black leading-none">SLOW</span>
               <span className="text-[8px] font-black leading-none">MO</span>
-              <span className="text-[9px] leading-none mt-0.5">??</span>
+              <span className="text-[9px] leading-none mt-0.5">✨</span>
             </div>
           </motion.div>
         </div>
@@ -127,7 +128,7 @@ export const HomeScreen: React.FC = () => {
         <div className="flex items-center justify-between mb-8">
           <div>
             <h2 className="text-xl sm:text-3xl font-black text-[#1A0A04] font-serif tracking-tight">
-              Campus Favorites <span className="text-brown-gradient">?</span>
+              Campus Favorites <span className="text-brown-gradient">✨</span>
             </h2>
             <p className="text-xs sm:text-sm text-[#7C5542]">Handcrafted artisanal cakes &amp; fresh bakery biscuits</p>
           </div>
@@ -154,11 +155,14 @@ export const HomeScreen: React.FC = () => {
               >
                 <div className="relative aspect-4/3 overflow-hidden bg-[#F5EDE4]">
                   <img src={item.images[0]} alt={item.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
-                  {item.category && (
-                    <span className="absolute top-3 left-3 bg-[#1A0A04]/90 text-[#7C5542] text-[10px] font-bold px-3 py-1 rounded-full border border-[#5C2D14]/30">
-                      {item.category}
-                    </span>
-                  )}
+                  <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none">
+                    {item.category ? (
+                      <span className="bg-[#1A0A04]/90 text-amber-200/90 text-[10px] font-bold px-3 py-1 rounded-full border border-[#5C2D14]/30 backdrop-blur-xs shadow-xs">
+                        {item.category}
+                      </span>
+                    ) : <div />}
+                    <DietaryBadge dietary={item.dietary} size="sm" />
+                  </div>
                   <span className="absolute bottom-3 right-3 bg-gradient-to-r from-[#5C2D14] to-[#3B1C0D] text-white text-xs font-black px-3 py-1 rounded-full shadow-md">
                     From &#8377;{minPrice} ({minWeightKey})
                   </span>

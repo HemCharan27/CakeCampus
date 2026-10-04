@@ -33,6 +33,7 @@ const CakeSchema = new Schema({
   isAvailable: { type: Boolean, default: true },
   category: { type: String, default: 'General' },
   itemType: { type: String, enum: ['cake', 'biscuit'], default: 'cake' },
+  dietary: { type: String, enum: ['eggless', 'egg'], default: 'eggless' },
   weights: [
     {
       key: { type: String, required: true },
@@ -560,6 +561,7 @@ export const createCakeInDb = async (cakeData: Partial<CakeDocument>): Promise<C
     isAvailable: cakeData.isAvailable ?? true,
     category: cakeData.category || 'General',
     itemType: cakeData.itemType || 'cake',
+    dietary: cakeData.dietary || 'eggless',
     weights: cakeData.weights || [{ key: '1kg', price: 650 }],
     flavours: cakeData.flavours || [{ key: 'Original', extra: 0 }],
     toppings: cakeData.toppings || [],

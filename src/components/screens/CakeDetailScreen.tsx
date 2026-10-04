@@ -12,6 +12,7 @@ import {
   AlertCircle,
   CheckCircle2
 } from 'lucide-react';
+import { DietaryBadge } from '../common/DietaryBadge';
 
 export const CakeDetailScreen: React.FC = () => {
   const { selectedCake, setCurrentScreen, addToCart, cart, formatPrice } = useApp();
@@ -166,11 +167,14 @@ export const CakeDetailScreen: React.FC = () => {
               alt={selectedCake.name}
               className="w-full h-full object-cover"
             />
-            {selectedCake.category && (
-              <span className="absolute top-3 left-3 bg-[#FFF8EE]/90 backdrop-blur-xs text-[#1A0A04] text-[11px] font-bold px-3 py-1 rounded-full shadow-xs">
-                {selectedCake.category}
-              </span>
-            )}
+            <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none">
+              {selectedCake.category ? (
+                <span className="bg-[#FFF8EE]/95 backdrop-blur-xs text-[#1A0A04] text-[11px] font-bold px-3 py-1 rounded-full shadow-xs border border-[#5C2D14]/20">
+                  {selectedCake.category}
+                </span>
+              ) : <div />}
+              <DietaryBadge dietary={selectedCake.dietary} size="md" />
+            </div>
           </div>
 
           {/* Thumbnail strip if multiple images */}
@@ -192,10 +196,11 @@ export const CakeDetailScreen: React.FC = () => {
 
           {/* Description & Campus Notes */}
           <div className="bg-[#FFF8EE] p-5 rounded-2xl border border-[#5C2D14]/15 space-y-3">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-md bg-[#5C2D14]/10 text-[#3B1C0D]">
                 {isCake ? 'Artisanal Cake' : 'Bakery Biscuit'}
               </span>
+              <DietaryBadge dietary={selectedCake.dietary} size="sm" variant="light" />
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-[#1A0A04] font-serif">
               {selectedCake.name}
@@ -204,7 +209,13 @@ export const CakeDetailScreen: React.FC = () => {
               {selectedCake.description}
             </p>
 
-            <div className="pt-3 border-t border-[#5C2D14]/15 flex flex-col gap-1.5 text-xs text-[#7C5542]">
+            <div className="pt-3 border-t border-[#5C2D14]/15 flex flex-col gap-2 text-xs text-[#7C5542]">
+              <div className="flex items-center gap-2">
+                <span className="font-bold text-[#1A0A04]">Dietary:</span>
+                <span className={`font-semibold ${selectedCake.dietary === 'egg' ? 'text-amber-800' : 'text-emerald-700'}`}>
+                  {selectedCake.dietary === 'egg' ? '🥚 Contains Egg' : '🌱 100% Eggless (Vegetarian)'}
+                </span>
+              </div>
               <div className="flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-[#5C2D14]" />
                 <span>Cutoff: Order by <strong>6:00 PM previous day</strong></span>

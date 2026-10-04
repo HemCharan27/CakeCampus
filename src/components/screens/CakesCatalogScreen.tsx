@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { Search, Cake, Cookie, Clock, ArrowRight } from 'lucide-react';
+import { DietaryBadge } from '../common/DietaryBadge';
 
 const CAKE_CATS = ['All', 'Fruit Pastries', 'Chocolate', 'Classic', 'Premium', 'Specialty'];
 const BISC_CATS = ['All', 'Butter', 'Chocolate', 'Nutty', 'Traditional', 'Healthy'];
@@ -8,6 +9,7 @@ const BISC_CATS = ['All', 'Butter', 'Chocolate', 'Nutty', 'Traditional', 'Health
 export const CakesCatalogScreen: React.FC = () => {
   const { cakes, isLoadingCakes, searchQuery, setSearchQuery, selectedCategory, setSelectedCategory, setSelectedCake, setCurrentScreen } = useApp();
   const [activeSection, setActiveSection] = useState<'cakes' | 'biscuits'>('cakes');
+  const [dietaryFilter, setDietaryFilter] = useState<'all' | 'eggless' | 'egg'>('all');
 
   const cakeCount = cakes.filter(c => (c.itemType || 'cake') === 'cake').length;
   const biscuitCount = cakes.filter(c => c.itemType === 'biscuit').length;
@@ -15,12 +17,19 @@ export const CakesCatalogScreen: React.FC = () => {
 
   const filteredItems = cakes.filter(item => {
     const sectionMatch = activeSection === 'cakes' ? (item.itemType || 'cake') === 'cake' : item.itemType === 'biscuit';
-    const searchMatch = item.name.toLowerCase().includes(searchQuery.toLowerCase()) || item.description.toLowerCase().includes(searchQuery.toLowerCase()) || (item.category && item.category.toLowerCase().includes(searchQuery.toLowerCase()));
+    const searchMatch = item.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
+                        item.description.toLowerCase().includes(searchQuery.toLowerCase()) || 
+                        (item.category && item.category.toLowerCase().includes(searchQuery.toLowerCase()));
     const catMatch = selectedCategory === 'All' || (item.category && item.category.toLowerCase() === selectedCategory.toLowerCase());
-    return sectionMatch && searchMatch && catMatch;
+    const itemDietary = item.dietary || 'eggless';
+    const dietaryMatch = dietaryFilter === 'all' || itemDietary === dietaryFilter;
+    return sectionMatch && searchMatch && catMatch && dietaryMatch;
   });
 
-  const handleSectionSwitch = (s: 'cakes' | 'biscuits') => { setActiveSection(s); setSelectedCategory('All'); };
+  const handleSectionSwitch = (s: 'cakes' | 'biscuits') => { 
+    setActiveSection(s); 
+    setSelectedCategory('All'); 
+  };
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 pb-28 space-y-6">
@@ -57,8 +66,9 @@ export const CakesCatalogScreen: React.FC = () => {
         ))}
       </div>
 
-      {/* Search + category filters */}
-      <div className="space-y-3">
+      {/* Search + Dietary filter + Category filters */}
+      <div className="space-y-3.5 bg-[#23120B]/40 p-4 rounded-2xl border border-[#5C2D14]/20">
+        {/* Search Input */}
         <div className="relative">
           <Search className="w-4 h-4 text-[#7C5542] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
@@ -69,7 +79,37 @@ export const CakesCatalogScreen: React.FC = () => {
             className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#FFF8EE] border border-[#5C2D14]/25 focus:border-[#5C2D14] focus:outline-none text-xs sm:text-sm text-[#1A0A04] placeholder-[#7C5542]/60 shadow-sm"
           />
         </div>
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+
+        {/* Dietary Filter (All / Eggless / Contains Egg) */}
+        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#5C2D14]/15">
+          <span className="text-xs font-bold text-[#7C5542] mr-1">Dietary:</span>
+          {[
+            { key: 'all', label: 'All Items' },
+            { key: 'eggless', label: '🌱 100% Eggless (Veg)' },
+            { key: 'egg', label: '🥚 Contains Egg' }
+          ].map(d => (
+            <button
+              key={d.key}
+              type="button"
+              onClick={() => setDietaryFilter(d.key as any)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+                dietaryFilter === d.key
+                  ? d.key === 'eggless'
+                    ? 'bg-emerald-700 text-white border-emerald-500 shadow-sm'
+                    : d.key === 'egg'
+                      ? 'bg-amber-800 text-white border-amber-600 shadow-sm'
+                      : 'bg-gradient-to-r from-[#5C2D14] to-[#3B1C0D] text-white border-[#5C2D14] shadow-sm'
+                  : 'bg-[#FFF8EE] text-[#7C5542] border-[#5C2D14]/20 hover:bg-[#5C2D14]/10'
+              }`}
+            >
+              {d.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Category Filter Pills */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar pt-1 border-t border-[#5C2D14]/15">
+          <span className="text-xs font-bold text-[#7C5542] mr-1 shrink-0">Category:</span>
           {currentCats.map(cat => (
             <button
               key={cat}
@@ -89,7 +129,7 @@ export const CakesCatalogScreen: React.FC = () => {
       {/* Sub-heading */}
       <div className="flex items-center justify-between pt-1">
         <span className="text-sm font-bold text-[#1A0A04]">
-          {activeSection === 'cakes' ? '?? Available Cakes' : '?? Available Biscuits & Cookies'}
+          {activeSection === 'cakes' ? '🎂 Available Cakes' : '🍪 Available Biscuits & Cookies'}
         </span>
         <span className="text-xs text-[#7C5542]">({filteredItems.length} item{filteredItems.length !== 1 ? 's' : ''})</span>
       </div>
@@ -103,9 +143,12 @@ export const CakesCatalogScreen: React.FC = () => {
       ) : filteredItems.length === 0 ? (
         <div className="py-16 text-center bg-[#FFF8EE] rounded-2xl border border-[#5C2D14]/20 p-8 space-y-3">
           <p className="text-sm font-bold text-[#1A0A04]">No items found matching your filter</p>
-          <p className="text-xs text-[#7C5542]">Try changing your search term or category filter</p>
-          <button onClick={() => { setSearchQuery(''); setSelectedCategory('All'); }} className="px-4 py-2 rounded-xl bg-[#5C2D14]/15 text-[#5C2D14] text-xs font-bold cursor-pointer hover:bg-[#5C2D14]/25 border border-[#5C2D14]/30">
-            Clear Filters
+          <p className="text-xs text-[#7C5542]">Try changing your search term, dietary preference, or category filter</p>
+          <button 
+            onClick={() => { setSearchQuery(''); setSelectedCategory('All'); setDietaryFilter('all'); }} 
+            className="px-4 py-2 rounded-xl bg-[#5C2D14]/15 text-[#5C2D14] text-xs font-bold cursor-pointer hover:bg-[#5C2D14]/25 border border-[#5C2D14]/30"
+          >
+            Clear All Filters
           </button>
         </div>
       ) : (
@@ -122,18 +165,23 @@ export const CakesCatalogScreen: React.FC = () => {
               >
                 <div className="relative aspect-4/3 overflow-hidden bg-[#F5EDE4]">
                   <img src={item.images[0]} alt={item.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" />
-                  {item.category && (
-                    <span className="absolute top-3 left-3 bg-[#1A0A04]/90 text-[#7C5542] text-[10px] font-bold px-3 py-1 rounded-full border border-[#5C2D14]/30">
-                      {item.category}
-                    </span>
-                  )}
+                  <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none">
+                    {item.category ? (
+                      <span className="bg-[#1A0A04]/90 text-amber-200/90 text-[10px] font-bold px-3 py-1 rounded-full border border-[#5C2D14]/30 backdrop-blur-xs shadow-xs">
+                        {item.category}
+                      </span>
+                    ) : <div />}
+                    <DietaryBadge dietary={item.dietary} size="sm" />
+                  </div>
                   <span className="absolute bottom-3 right-3 bg-gradient-to-r from-[#5C2D14] to-[#3B1C0D] text-white text-xs font-black px-3 py-1 rounded-full shadow-md">
                     From &#8377;{minPrice} ({minWeightKey})
                   </span>
                 </div>
                 <div className="p-5 space-y-3 flex-1 flex flex-col justify-between">
                   <div className="space-y-1.5">
-                    <h2 className="font-bold text-[#1A0A04] text-base group-hover:text-[#5C2D14] transition-colors leading-snug">{item.name}</h2>
+                    <div className="flex items-start justify-between gap-2">
+                      <h2 className="font-bold text-[#1A0A04] text-base group-hover:text-[#5C2D14] transition-colors leading-snug">{item.name}</h2>
+                    </div>
                     <p className="text-xs text-[#7C5542] line-clamp-2 leading-relaxed">{item.description}</p>
                   </div>
                   <div className="pt-3 border-t border-[#5C2D14]/15 space-y-2">
@@ -160,3 +208,4 @@ export const CakesCatalogScreen: React.FC = () => {
     </div>
   );
 };
+

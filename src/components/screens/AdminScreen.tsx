@@ -39,6 +39,7 @@ import {
 } from 'lucide-react';
 import { CanonicalOrderStatus, OrderData, CakeItem } from '../../types';
 import { API_BASE } from '../../config';
+import { DietaryBadge } from '../common/DietaryBadge';
 
 // Helper to compress and convert device file into a crisp Base64 Data URL
 const processImageFile = (file: File): Promise<string> => {
@@ -149,6 +150,7 @@ export const AdminScreen: React.FC = () => {
   // Add/Edit Item Modal State
   const [isAddCakeOpen, setIsAddCakeOpen] = useState(false);
   const [newCakeItemType, setNewCakeItemType] = useState<'cake' | 'biscuit'>('cake');
+  const [newCakeDietary, setNewCakeDietary] = useState<'eggless' | 'egg'>('eggless');
   const [newCakeName, setNewCakeName] = useState('');
   const [newCakeDescription, setNewCakeDescription] = useState('');
   const [newCakeBasePrice, setNewCakeBasePrice] = useState(470);
@@ -613,6 +615,7 @@ export const AdminScreen: React.FC = () => {
           description: newCakeDescription.trim() || (isBiscuit ? 'Fresh handcrafted bakery cookies' : 'Delicious artisanal cake'),
           category: newCakeCategory,
           itemType: newCakeItemType,
+          dietary: newCakeDietary,
           images: newCakeImages.length > 0
             ? newCakeImages
             : isBiscuit 
@@ -684,6 +687,7 @@ export const AdminScreen: React.FC = () => {
           description: editingCake.description.trim(),
           category: editingCake.category,
           itemType: editingCake.itemType || 'cake',
+          dietary: editingCake.dietary || 'eggless',
           images: editingCake.images,
           weights: editingCake.weights,
           flavours: editingCake.flavours,
@@ -1299,7 +1303,7 @@ export const AdminScreen: React.FC = () => {
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
                 <div>
                   <label className="text-xs font-semibold text-[#7C5542]">Item Type</label>
                   <select
@@ -1309,6 +1313,17 @@ export const AdminScreen: React.FC = () => {
                   >
                     <option value="cake">🎂 Cake</option>
                     <option value="biscuit">🍪 Biscuit / Cookie</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[#7C5542]">Dietary</label>
+                  <select
+                    value={newCakeDietary}
+                    onChange={(e) => setNewCakeDietary(e.target.value as 'eggless' | 'egg')}
+                    className="w-full px-3 py-2 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 text-xs font-bold"
+                  >
+                    <option value="eggless">🌱 100% Eggless</option>
+                    <option value="egg">🥚 Contains Egg</option>
                   </select>
                 </div>
                 <div>
@@ -1478,7 +1493,7 @@ export const AdminScreen: React.FC = () => {
                     <h3 className="text-xs font-bold text-[#1A0A04] uppercase tracking-wide border-b border-[#5C2D14]/15 pb-1">
                       1. General Details
                     </h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                       <div>
                         <label className="text-xs font-semibold text-[#7C5542]">Item Name</label>
                         <input
@@ -1500,6 +1515,17 @@ export const AdminScreen: React.FC = () => {
                         >
                           <option value="cake">🎂 Cake</option>
                           <option value="biscuit">🍪 Biscuit / Cookie</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-xs font-semibold text-[#7C5542]">Dietary</label>
+                        <select
+                          value={editingCake.dietary || 'eggless'}
+                          onChange={(e) => setEditingCake({ ...editingCake, dietary: e.target.value as 'eggless' | 'egg' })}
+                          className="w-full px-3 py-2 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 text-xs font-bold"
+                        >
+                          <option value="eggless">🌱 100% Eggless</option>
+                          <option value="egg">🥚 Contains Egg</option>
                         </select>
                       </div>
                       <div>
@@ -1993,7 +2019,7 @@ export const AdminScreen: React.FC = () => {
                           className="w-16 h-16 rounded-xl object-cover bg-zinc-100 shrink-0 border border-[#5C2D14]/15"
                         />
                         <div className="space-y-0.5 min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
                             <span className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded-md ${
                               isCake ? 'bg-[#5C2D14]/10 text-[#3B1C0D]' : 'bg-amber-50 text-amber-800'
                             }`}>
@@ -2002,6 +2028,7 @@ export const AdminScreen: React.FC = () => {
                             <span className="text-[10px] bg-zinc-100 text-[#7C5542] font-semibold px-1.5 py-0.5 rounded-md truncate">
                               {cake.category || 'General'}
                             </span>
+                            <DietaryBadge dietary={cake.dietary} size="sm" variant="light" />
                           </div>
                           <h3 className="font-bold text-sm text-[#1A0A04] truncate">{cake.name}</h3>
                           <p className="text-[11px] text-[#7C5542] line-clamp-1">{cake.description}</p>
