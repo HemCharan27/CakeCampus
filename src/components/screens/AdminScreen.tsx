@@ -841,7 +841,7 @@ export const AdminScreen: React.FC = () => {
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           {/* Left: Branding */}
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#5C2D14] text-[#1A0A04] flex items-center justify-center shadow-md shadow-[#5C2D14]/20 font-serif font-black">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#5C2D14] to-[#3B1C0D] text-amber-300 border border-amber-500/30 flex items-center justify-center shadow-md shadow-[#5C2D14]/20 font-serif font-black">
               CC
             </div>
             <div>

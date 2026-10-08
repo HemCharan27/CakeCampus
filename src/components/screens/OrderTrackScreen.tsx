@@ -139,9 +139,9 @@ export const OrderTrackScreen: React.FC = () => {
             setIsLoading(true);
             fetchCustomerOrders().finally(() => setIsLoading(false));
           }}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#23120B] border border-[#5C2D14]/30 text-xs font-bold text-[#7C5542] hover:bg-[#2D160D] transition-colors cursor-pointer self-start sm:self-auto"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-[#23120B] to-[#2D160D] border-2 border-amber-500/40 text-xs font-bold text-amber-100 hover:text-white hover:border-amber-400 transition-all cursor-pointer self-start sm:self-auto shadow-md"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-3.5 h-3.5 text-amber-400 ${isLoading ? 'animate-spin' : ''}`} />
           <span>Refresh History</span>
         </button>
       </div>
@@ -175,7 +175,7 @@ export const OrderTrackScreen: React.FC = () => {
                     <span className="font-mono font-black text-xs text-[#5C2D14]">
                       {order.orderId}
                     </span>
-                    <span className="text-[10px] bg-[#23120B] text-[#7C5542] font-bold px-2 py-0.5 rounded-full border border-[#5C2D14]/30">
+                    <span className="text-[10px] bg-[#23120B] text-amber-200 font-bold px-2.5 py-0.5 rounded-full border border-amber-500/30">
                       {order.status.replace(/_/g, ' ')}
                     </span>
                   </div>
@@ -246,7 +246,7 @@ export const OrderTrackScreen: React.FC = () => {
                         <div key={step.key} className="relative z-10 flex flex-col items-center group">
                           <div className={`w-8 h-8 rounded-full flex items-center justify-center transition-all ${
                             isDone 
-                              ? 'bg-[#5C2D14] text-[#1A0A04] shadow-md shadow-[#5C2D14]/30' 
+                              ? 'bg-[#5C2D14] text-white shadow-md shadow-[#5C2D14]/30' 
                               : 'bg-[#FFF8EE] border-2 border-[#5C2D14]/25 text-[#7C5542]/70'
                           } ${isCurrent ? 'ring-4 ring-[#5C2D14]/20 scale-110' : ''}`}>
                             <Icon className="w-4 h-4" />

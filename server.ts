@@ -83,8 +83,8 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Admin-Password']
 }));
 
-app.use(express.json({ limit: '25mb' }));
-app.use(express.urlencoded({ limit: '25mb', extended: true }));
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ limit: '50mb', extended: true }));
 app.use(cookieParser());
 
 // The /uploads route is still used for qr codes
@@ -684,6 +684,7 @@ app.post('/api/admin/cakes', requireAdminAuth, async (req, res) => {
     const dietary = sanitize(req.body.dietary) || 'eggless';
     if (!['eggless', 'egg'].includes(dietary)) return res.status(400).json({ error: 'Dietary must be "eggless" or "egg".' });
 
+    const hasDeviceImages = Array.isArray(req.body.images) && req.body.images.some((u: unknown) => String(u).startsWith('data:'));
     const created = await createCakeInDb({
       name: nameV.value,
       description: descV.value,
@@ -697,7 +698,11 @@ app.post('/api/admin/cakes', requireAdminAuth, async (req, res) => {
       dietary: dietary as 'eggless' | 'egg',
       isAvailable: true
     });
-    res.status(201).json({ success: true, cake: created });
+    res.status(201).json({
+      success: true,
+      cake: created,
+      ...(hasDeviceImages && !process.env.MONGODB_URI ? { warning: 'MongoDB not connected — device-uploaded images saved to local file only and will be lost on redeployment. Set MONGODB_URI to persist images.' } : {})
+    });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to create cake.' });
   }
@@ -819,24 +824,6 @@ app.post('/api/orders', rateLimit(60_000, 5), async (req, res) => {
     // Save in MongoDB (Source of truth)
     const savedOrder = await saveOrder(orderDoc);
 
-    // Mirror to Notion Database in background
-    createNotionOrderRow(savedOrder).then(notionRes => {
-      if (notionRes.pageId) {
-        updateOrderStatusInDb(savedOrder.orderId, 'PAYMENT_PENDING', undefined, {
-          pageId: notionRes.pageId,
-          pageUrl: notionRes.pageUrl
-        }).catch(err => console.error('Error saving Notion pageId to order:', err));
-      }
-    }).catch(err => console.error('Notion async mirror error:', err));
-
-    // Mirror to Google Sheets in background
-    appendToGoogleSheet(savedOrder);
-
-    // Send "order created — please pay" email
-    sendOrderCreatedEmail(savedOrder).catch(err =>
-      console.error('Order created email error:', err)
-    );
-
     res.status(201).json({
       success: true,
       orderId: savedOrder.orderId,
@@ -893,8 +880,10 @@ app.post('/api/orders/:orderId/payment-proof', rateLimit(60_000, 10), async (req
     const { orderId } = req.params;
     const utrV = validateUtr(req.body.utr);
     if (!utrV.valid) return res.status(400).json({ error: getError(utrV) });
-    const screenshotV = validateUrl(req.body.screenshotUrl);
-    if (!screenshotV.valid) return res.status(400).json({ error: getError(screenshotV) });
+    const screenshotV = validateUrl(req.body.screenshotUrl, true);
+    if (!screenshotV.valid) {
+      return res.status(400).json({ error: 'Payment screenshot is required to complete order submission.' });
+    }
 
     const order = await findOrderByOrderId(orderId);
     if (!order) {
@@ -913,21 +902,35 @@ app.post('/api/orders/:orderId/payment-proof', rateLimit(60_000, 10), async (req
 
     const updated = await updateOrderStatusInDb(orderId, 'PAYMENT_SUBMITTED', {
       utr: utrV.value,
-      screenshotUrl: screenshotV.value || undefined,
+      screenshotUrl: screenshotV.value,
       submittedAt: new Date().toISOString(),
       verificationStatus: 'SUBMITTED'
     });
 
-    // Update Notion
-    if (updated?.notion?.pageId) {
-      updateNotionOrderStatus(updated.notion.pageId, 'PAYMENT_SUBMITTED', { utr: utrV.value })
+    const finalOrderDoc = updated || order;
+
+    // Push confirmed order with payment proof to Google Sheets
+    appendToGoogleSheet(finalOrderDoc);
+
+    // Sync to Notion Database
+    if (finalOrderDoc.notion?.pageId) {
+      updateNotionOrderStatus(finalOrderDoc.notion.pageId, 'PAYMENT_SUBMITTED', { utr: utrV.value })
         .catch(err => console.error('Notion UTR update error:', err));
+    } else {
+      createNotionOrderRow(finalOrderDoc).then(notionRes => {
+        if (notionRes.pageId) {
+          updateOrderStatusInDb(orderId, 'PAYMENT_SUBMITTED', undefined, {
+            pageId: notionRes.pageId,
+            pageUrl: notionRes.pageUrl
+          }).catch(err => console.error('Error saving Notion pageId to order:', err));
+        }
+      }).catch(err => console.error('Notion async mirror error on payment submit:', err));
     }
 
     res.json({
       success: true,
       message: 'Payment proof submitted. Awaiting admin verification.',
-      order: updated || order
+      order: finalOrderDoc
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to submit payment proof.' });
@@ -1016,8 +1019,7 @@ app.patch('/api/admin/settings/delivery-charge', requireAdminAuth, async (req, r
 });
 
 // Admin Payment & QR Management Routes
-const qrUploadDir = path.resolve('./uploads/qr');
-fs.mkdirSync(qrUploadDir, { recursive: true });
+// (QR images stored as base64 in MongoDB — no local uploads dir needed)
 
 app.get('/api/admin/payments/config', requireAdminAuth, async (_req, res) => {
   try {
@@ -1074,18 +1076,13 @@ app.post('/api/admin/payments/qr-upload', requireAdminAuth, async (req, res) => 
     if (!buffer.length || buffer.length > 5 * 1024 * 1024) {
       return res.status(400).json({ error: 'QR image too large (max 5MB).' });
     }
-    const extension = match[1].split('/')[1].replace('jpeg', 'jpg');
-    const filename = `upi-qr-${Date.now()}.${extension}`;
-    fs.writeFileSync(path.join(qrUploadDir, filename), buffer);
-    const baseUrl = process.env.APP_URL || `http://localhost:${port}`;
-    const qrUrl = `${baseUrl}/uploads/qr/${filename}`;
-    
-    await setSettingValue('CUSTOM_UPI_QR_URL', qrUrl);
+    // Store base64 data URL directly in MongoDB — survives redeployments since no local disk is used
+    await setSettingValue('CUSTOM_UPI_QR_URL', imageData);
 
     res.status(201).json({
       success: true,
       message: 'Custom UPI QR image uploaded and activated successfully.',
-      qrUrl
+      qrUrl: imageData
     });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || 'Failed to save QR image.' });

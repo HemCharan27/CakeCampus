@@ -26,19 +26,19 @@ export const HomeScreen: React.FC = () => {
   return (
     <div className="pb-24">
       {/* HERO */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#1A0A04] via-[#23120B] to-[#2D160D] pt-10 sm:pt-14 pb-16 px-4 sm:px-6 lg:px-8 text-amber-50">
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#1A0A04] via-[#23120B] to-[#2D160D] min-h-[calc(100vh-80px)] pt-10 sm:pt-14 pb-16 px-4 sm:px-6 lg:px-8 text-amber-50 flex items-center">
         <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-[#5C2D14]/8 rounded-full blur-3xl -z-10 pointer-events-none" />
         <div className="absolute bottom-0 left-0 w-[350px] h-[350px] bg-amber-800/10 rounded-full blur-3xl -z-10 pointer-events-none" />
 
-        <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+        <div className="max-w-6xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
           <motion.div
             initial={{ opacity: 0, x: -30 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
             className="lg:col-span-7 space-y-6 text-center lg:text-left flex flex-col items-center lg:items-start"
           >
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#5C2D14]/15 backdrop-blur-md border border-[#5C2D14]/40 text-[#7C5542] text-xs font-bold tracking-wide shadow-lg brown-pulse">
-              <Sparkles className="w-3.5 h-3.5" />
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-gradient-to-r from-[#5C2D14]/40 to-[#3B1C0D]/40 backdrop-blur-md border border-amber-500/40 text-amber-200 text-xs font-bold tracking-wide shadow-lg brown-pulse">
+              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
               <span>Official Campus Artisanal Bakery Portal</span>
             </div>
 
@@ -49,34 +49,34 @@ export const HomeScreen: React.FC = () => {
               <span className="text-amber-100/90">Delivered to Campus.</span>
             </h1>
 
-            <p className="text-base sm:text-lg text-amber-200/75 max-w-2xl leading-relaxed">
+            <p className="text-base sm:text-lg text-amber-200/85 max-w-2xl leading-relaxed">
               Handcrafted bakery treats pre-ordered online and ready for fast, hassle-free pickup at{' '}
-              <strong className="text-[#7C5542]">CakeCampus Point</strong>.
+              <strong className="text-amber-300 font-bold">CakeCampus Point</strong>.
             </p>
 
             <div className="pt-1 w-full sm:w-auto">
               <button
                 onClick={() => setCurrentScreen('catalog')}
-                className="w-full sm:w-auto px-9 py-4 rounded-xl bg-gradient-to-r from-[#5C2D14] to-[#3B1C0D] text-white font-extrabold text-base shadow-xl shadow-[#5C2D14]/30 hover:-translate-y-0.5 active:translate-y-0 transition-all flex items-center justify-center gap-3 group cursor-pointer border border-[#7C5542]/60"
+                className="w-full sm:w-auto px-9 py-4 rounded-xl bg-gradient-to-r from-[#5C2D14] to-[#3B1C0D] hover:from-[#6D3618] hover:to-[#4A2410] text-white font-extrabold text-base shadow-xl shadow-[#5C2D14]/40 hover:-translate-y-0.5 active:translate-y-0 transition-all flex items-center justify-center gap-3 group cursor-pointer border border-amber-400/40"
               >
-                <Cake className="w-5 h-5" />
+                <Cake className="w-5 h-5 text-amber-300" />
                 <span>Explore Bakery Menu</span>
                 <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
               </button>
             </div>
 
-            <div className="mt-2 bg-[#1A0A04]/90 backdrop-blur-md rounded-2xl p-4 border border-[#5C2D14]/30 shadow-lg max-w-xl text-left w-full">
+            <div className="mt-2 bg-[#1A0A04]/95 backdrop-blur-md rounded-2xl p-4 border border-amber-500/30 shadow-xl max-w-xl text-left w-full">
               <div className="flex items-start gap-3.5">
-                <div className="w-9 h-9 rounded-xl bg-[#5C2D14]/20 text-[#7C5542] flex items-center justify-center shrink-0 mt-0.5 border border-[#5C2D14]/30">
-                  <Clock className="w-4 h-4" />
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#3B1C0D] to-[#1A0A04] text-amber-400 flex items-center justify-center shrink-0 mt-0.5 border border-amber-500/40 shadow-sm">
+                  <Clock className="w-5 h-5 text-amber-400" />
                 </div>
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-xs font-bold text-[#7C5542] uppercase tracking-wider">Daily Pre-Order Cutoff: 6:00 PM IST</span>
-                    <span className="text-[10px] bg-[#5C2D14]/20 text-[#7C5542] font-bold px-2 py-0.5 rounded-full border border-[#5C2D14]/30">Campus Rule</span>
+                    <span className="text-xs font-bold text-amber-200 uppercase tracking-wider">Daily Pre-Order Cutoff: 6:00 PM IST</span>
+                    <span className="text-[10px] bg-amber-400/20 text-amber-300 font-black px-2.5 py-0.5 rounded-full border border-amber-400/30">Campus Rule</span>
                   </div>
-                  <p className="text-xs text-amber-200/60 leading-normal">
-                    Orders close at 6 PM for next-day pickup at <strong className="text-amber-100">CakeCampus Point</strong>.
+                  <p className="text-xs text-amber-100/75 leading-normal">
+                    Orders close at 6 PM for next-day pickup at <strong className="text-amber-300">CakeCampus Point</strong>.
                   </p>
                 </div>
               </div>
@@ -105,16 +105,16 @@ export const HomeScreen: React.FC = () => {
               </div>
               <div className="absolute bottom-4 left-4 right-4 bg-[#1A0A04]/90 backdrop-blur-md p-3.5 rounded-2xl border border-[#5C2D14]/30 shadow-xl flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-[#5C2D14]/20 text-[#7C5542] flex items-center justify-center text-lg border border-[#5C2D14]/30">🍰</div>
+                  <div className="w-10 h-10 rounded-xl bg-[#5C2D14]/20 text-amber-300 flex items-center justify-center text-lg border border-[#5C2D14]/30">🍰</div>
                   <div>
                     <h4 className="text-xs font-bold text-amber-100">Handcrafted Daily</h4>
-                    <p className="text-[11px] text-[#5C2D14]/80">Pure Chocolate Ganache &amp; Cream</p>
+                    <p className="text-[11px] text-amber-200/80">Pure Chocolate Ganache &amp; Cream</p>
                   </div>
                 </div>
-                <span className="text-[11px] font-extrabold bg-gradient-to-r from-[#5C2D14] to-[#3B1C0D] text-white px-2.5 py-1 rounded-lg shadow-md">Fresh 100%</span>
+                <span className="text-[11px] font-extrabold bg-gradient-to-r from-[#5C2D14] to-[#3B1C0D] text-white px-2.5 py-1 rounded-lg shadow-md border border-amber-500/30">Fresh 100%</span>
               </div>
             </div>
-            <div className="absolute -top-3 -right-3 w-14 h-14 rounded-full bg-gradient-to-br from-[#5C2D14] to-[#3B1C0D] text-white flex flex-col items-center justify-center shadow-lg border-2 border-[#7C5542]/60 text-center">
+            <div className="absolute -top-3 -right-3 w-14 h-14 rounded-full bg-gradient-to-br from-[#5C2D14] to-[#3B1C0D] text-white flex flex-col items-center justify-center shadow-lg border-2 border-amber-400/60 text-center">
               <span className="text-[8px] font-black leading-none">SLOW</span>
               <span className="text-[8px] font-black leading-none">MO</span>
               <span className="text-[9px] leading-none mt-0.5">✨</span>
@@ -134,9 +134,9 @@ export const HomeScreen: React.FC = () => {
           </div>
           <button
             onClick={() => setCurrentScreen('catalog')}
-            className="text-xs sm:text-sm font-bold text-[#5C2D14] hover:text-[#7C5542] flex items-center gap-1 cursor-pointer bg-[#23120B] px-3.5 py-2 rounded-xl border border-[#5C2D14]/30 transition-colors shadow-sm"
+            className="text-xs sm:text-sm font-bold text-amber-100 hover:text-white flex items-center gap-1.5 cursor-pointer bg-gradient-to-r from-[#23120B] to-[#2D160D] px-4 py-2.5 rounded-xl border border-amber-500/30 hover:border-amber-400 transition-all shadow-md"
           >
-            View All ({cakes.length}) <ChevronRight className="w-4 h-4" />
+            <span>View All ({cakes.length})</span> <ChevronRight className="w-4 h-4 text-amber-400" />
           </button>
         </div>
 

@@ -84,7 +84,7 @@ export const CheckoutScreen: React.FC = () => {
         <p className="text-sm text-[#7C5542]">Your cart is empty</p>
         <button
           onClick={() => setCurrentScreen('catalog')}
-          className="px-4 py-2 rounded-xl bg-[#5C2D14] text-[#1A0A04] text-xs font-bold cursor-pointer"
+          className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#5C2D14] to-[#3B1C0D] text-white text-xs font-bold cursor-pointer shadow-md"
         >
           Browse Bakery Menu
         </button>
@@ -249,7 +249,14 @@ export const CheckoutScreen: React.FC = () => {
   const handlePaymentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!upiUtr || upiUtr.trim().length < 8) {
-      setErrorMessage('Please enter a valid UTR number (at least 8 characters).');
+      setErrorMessage('Please enter a valid 12-digit UPI UTR / Transaction Reference number (minimum 8 characters).');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (!screenshotBase64) {
+      setErrorMessage('Payment screenshot is strictly required to verify and confirm your order.');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
@@ -266,6 +273,10 @@ export const CheckoutScreen: React.FC = () => {
         const storageRef = ref(storage, filename);
         await uploadString(storageRef, screenshotBase64, 'data_url');
         screenshotUrl = await getDownloadURL(storageRef);
+      }
+
+      if (!screenshotUrl) {
+        throw new Error('Failed to upload payment screenshot. Please try again.');
       }
 
       const res = await fetch(`${API_BASE}/api/orders/${orderId}/payment-proof`, {
@@ -556,17 +567,17 @@ export const CheckoutScreen: React.FC = () => {
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full py-4 rounded-xl bg-[#5C2D14] hover:bg-[#3B1C0D] disabled:bg-[#5C2D14]/60 text-[#1A0A04] font-bold text-sm shadow-lg shadow-[#5C2D14]/30 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98"
+              className="w-full py-4 rounded-xl bg-gradient-to-r from-[#5C2D14] to-[#3B1C0D] hover:from-[#4A2410] hover:to-[#2D160D] disabled:opacity-60 text-white font-black text-sm shadow-lg shadow-[#5C2D14]/30 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98 border border-amber-400/30"
             >
               {isLoading ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Placing Order...</span>
+                  <Loader2 className="w-4 h-4 animate-spin text-amber-300" />
+                  <span>Preparing Payment...</span>
                 </>
               ) : (
                 <>
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Place Order</span>
+                  <CheckCircle2 className="w-4 h-4 text-amber-300" />
+                  <span>Proceed to Payment</span>
                 </>
               )}
             </button>
@@ -640,11 +651,11 @@ export const CheckoutScreen: React.FC = () => {
             <div className="space-y-5 pt-4 border-t border-[#5C2D14]/20">
               <div className="space-y-2">
                 <label className="text-sm font-bold text-[#1A0A04] block">
-                  UPI UTR / Transaction Reference Number <span className="text-[#5C2D14]">*</span>
+                  UPI UTR / Transaction Reference Number <span className="text-red-600">*</span>
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. 312345678901"
+                  placeholder="e.g. 312345678901 (12-digit number)"
                   value={upiUtr}
                   onChange={(e) => setUpiUtr(e.target.value)}
                   minLength={8}
@@ -653,19 +664,26 @@ export const CheckoutScreen: React.FC = () => {
                   required
                   className="w-full px-4 py-3 rounded-xl bg-[#FFF8EE] border-2 border-[#5C2D14]/25 focus:border-[#5C2D14] focus:outline-hidden font-mono text-sm text-[#1A0A04] font-bold tracking-wider"
                 />
-                <p className="text-xs text-[#7C5542]">Enter the 12-digit reference number from your payment app.</p>
+                <p className="text-xs text-[#7C5542]">Enter the 12-digit reference number from your Google Pay, PhonePe, or Paytm receipt.</p>
               </div>
 
               <div className="space-y-2">
-                <label className="text-sm font-bold text-[#1A0A04] block">
-                  Payment Screenshot (Optional)
-                </label>
+                <div className="flex items-center justify-between">
+                  <label className="text-sm font-bold text-[#1A0A04] block">
+                    Payment Screenshot <span className="text-red-600">*</span>
+                  </label>
+                  <span className="text-[11px] font-bold text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded-md">
+                    Required for Admin Verification
+                  </span>
+                </div>
                 
                 {!screenshotPreview ? (
-                  <label className="border-2 border-dashed border-[#5C2D14]/25 rounded-xl p-6 flex flex-col items-center justify-center gap-2 bg-[#F5EDE4] hover:bg-[#5C2D14]/10 cursor-pointer transition-colors">
-                    <Upload className="w-6 h-6 text-[#7C5542]/70" />
-                    <span className="text-xs font-semibold text-[#7C5542]">Click to upload screenshot</span>
-                    <span className="text-[10px] text-[#7C5542]/70">JPEG, PNG, WebP up to 5MB</span>
+                  <label className="border-2 border-dashed border-[#5C2D14]/35 hover:border-[#5C2D14] rounded-xl p-6 flex flex-col items-center justify-center gap-2 bg-[#F5EDE4] hover:bg-[#5C2D14]/10 cursor-pointer transition-colors">
+                    <div className="w-10 h-10 rounded-full bg-[#5C2D14]/15 flex items-center justify-center text-[#5C2D14]">
+                      <Upload className="w-5 h-5" />
+                    </div>
+                    <span className="text-xs font-bold text-[#1A0A04]">Click to upload payment screenshot</span>
+                    <span className="text-[10px] text-[#7C5542]">JPEG, PNG, WebP up to 5MB (Screenshot with UTR & Amount)</span>
                     <input
                       type="file"
                       accept="image/jpeg,image/png,image/webp"
@@ -674,43 +692,47 @@ export const CheckoutScreen: React.FC = () => {
                     />
                   </label>
                 ) : (
-                  <div className="relative inline-block">
-                    <img src={screenshotPreview} alt="Screenshot Preview" className="h-32 rounded-lg border border-[#5C2D14]/20 object-cover" />
+                  <div className="relative inline-block bg-[#F5EDE4] p-2 rounded-xl border border-[#5C2D14]/20">
+                    <img src={screenshotPreview} alt="Screenshot Preview" className="h-36 rounded-lg border border-[#5C2D14]/20 object-cover" />
                     <button
                       type="button"
                       onClick={() => {
                         setScreenshotPreview(null);
                         setScreenshotBase64(null);
                       }}
-                      className="absolute -top-2 -right-2 bg-[#5C2D14]/15 text-[#5C2D14] p-1 rounded-full hover:bg-[#5C2D14]/25 cursor-pointer"
+                      className="absolute -top-2 -right-2 bg-red-600 text-white p-1 rounded-full hover:bg-red-700 cursor-pointer shadow-md"
+                      title="Remove Screenshot"
                     >
                       <X className="w-4 h-4" />
                     </button>
+                    <p className="text-[11px] font-bold text-emerald-700 mt-1.5 flex items-center gap-1">
+                      <Check className="w-3.5 h-3.5" /> Screenshot Attached
+                    </p>
                   </div>
                 )}
               </div>
 
-              <div className="bg-[#5C2D14]/8 p-3 rounded-xl border border-amber-200 flex gap-2">
-                <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
-                <p className="text-xs text-amber-900 font-medium">
-                  ⚠️ <strong>Warning:</strong> Fake payment details or invalid UTRs will lead to immediate order cancellation.
+              <div className="bg-amber-50 p-3.5 rounded-xl border border-amber-300 flex gap-2.5">
+                <AlertCircle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+                <p className="text-xs text-amber-950 font-medium leading-relaxed">
+                  ⚠️ <strong>Verification Notice:</strong> Admin verifies both the UTR number and the payment screenshot against the bank statement before confirming your order.
                 </p>
               </div>
 
               <button
                 type="submit"
-                disabled={isLoading || !upiUtr || upiUtr.length < 8}
-                className="w-full py-4 rounded-xl bg-[#5C2D14] hover:bg-[#3B1C0D] disabled:bg-[#5C2D14]/60 text-[#1A0A04] font-bold text-sm shadow-lg shadow-[#5C2D14]/30 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98"
+                disabled={isLoading || !upiUtr || upiUtr.length < 8 || !screenshotBase64}
+                className="w-full py-4 rounded-xl bg-gradient-to-r from-[#5C2D14] to-[#3B1C0D] hover:from-[#4A2410] hover:to-[#2D160D] disabled:opacity-50 disabled:cursor-not-allowed text-white font-black text-sm shadow-lg shadow-[#5C2D14]/30 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98 border border-amber-400/30"
               >
                 {isLoading ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Submitting...</span>
+                    <Loader2 className="w-4 h-4 animate-spin text-amber-300" />
+                    <span>Submitting Payment Proof...</span>
                   </>
                 ) : (
                   <>
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>Submit Payment Details</span>
+                    <CheckCircle2 className="w-4 h-4 text-amber-300" />
+                    <span>Confirm Order &amp; Submit Payment Details</span>
                   </>
                 )}
               </button>
@@ -721,4 +743,5 @@ export const CheckoutScreen: React.FC = () => {
     </div>
   );
 };
+
 

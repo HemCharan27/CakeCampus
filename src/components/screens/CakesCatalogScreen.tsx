@@ -39,9 +39,9 @@ export const CakesCatalogScreen: React.FC = () => {
           <h1 className="text-2xl sm:text-3xl font-black text-[#1A0A04] font-serif">Campus Bakery Menu</h1>
           <p className="text-xs sm:text-sm text-[#7C5542]">Freshly baked artisanal cakes &amp; handcrafted bakery biscuits for campus pickup</p>
         </div>
-        <div className="bg-[#23120B] border border-[#5C2D14]/30 rounded-xl px-3.5 py-2 flex items-center gap-2 text-xs text-[#7C5542] self-start md:self-auto shadow-sm">
-          <Clock className="w-4 h-4 shrink-0" />
-          <span>Cutoff: Order by <strong>6 PM</strong> previous day</span>
+        <div className="bg-gradient-to-r from-[#23120B] to-[#2D160D] border-2 border-amber-500/40 rounded-xl px-4 py-2 flex items-center gap-2.5 text-xs text-amber-100 self-start md:self-auto shadow-md">
+          <Clock className="w-4 h-4 shrink-0 text-amber-400" />
+          <span>Cutoff: Order by <strong className="text-amber-300 font-black">6 PM</strong> previous day</span>
         </div>
       </div>
 
@@ -53,13 +53,13 @@ export const CakesCatalogScreen: React.FC = () => {
             onClick={() => handleSectionSwitch(s)}
             className={`py-3 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
               activeSection === s
-                ? 'bg-gradient-to-r from-[#5C2D14] to-[#3B1C0D] text-white shadow-md font-extrabold'
-                : 'text-amber-200/70 hover:text-amber-100 hover:bg-[#2D160D]'
+                ? 'bg-gradient-to-r from-[#5C2D14] to-[#3B1C0D] text-white shadow-md font-extrabold border border-amber-400/30'
+                : 'text-amber-200/80 hover:text-amber-100 hover:bg-[#2D160D]'
             }`}
           >
-            {s === 'cakes' ? <Cake className="w-4 h-4 shrink-0" /> : <Cookie className="w-4 h-4 shrink-0" />}
+            {s === 'cakes' ? <Cake className="w-4 h-4 shrink-0 text-amber-300" /> : <Cookie className="w-4 h-4 shrink-0 text-amber-300" />}
             <span>{s === 'cakes' ? 'Artisanal Cakes' : 'Fresh Biscuits & Cookies'}</span>
-            <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${activeSection === s ? 'bg-[#1A0A04]/30 text-[#1A0A04]' : 'bg-[#5C2D14]/20 text-[#7C5542]'}`}>
+            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black ${activeSection === s ? 'bg-amber-400 text-[#1A0A04] shadow-xs' : 'bg-[#5C2D14]/30 text-amber-200 border border-amber-500/20'}`}>
               {s === 'cakes' ? cakeCount : biscuitCount}
             </span>
           </button>

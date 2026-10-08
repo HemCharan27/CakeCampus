@@ -438,7 +438,7 @@ export const CakeDetailScreen: React.FC = () => {
               onClick={handleAddToCart}
               className="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#5C2D14] to-[#3B1C0D] text-white font-black text-sm shadow-lg shadow-amber-600/30 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98 border border-amber-300/40"
             >
-              <ShoppingBag className="w-4 h-4 text-[#1A0A04]" />
+              <ShoppingBag className="w-4 h-4 text-amber-300" />
               <span>Add to Cart • ₹{lineTotal}</span>
             </button>
           </div>

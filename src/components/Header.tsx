@@ -67,7 +67,7 @@ export const Header: React.FC = () => {
         </nav>
 
         {/* Right actions */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-3 sm:gap-4">
           {/* Admin Login Button */}
           <button
             onClick={() => setCurrentScreen('admin')}

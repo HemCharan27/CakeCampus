@@ -62,12 +62,12 @@ export const CollegeSelectScreen: React.FC = () => {
       <header className="bg-[#1C0D08] border-b border-[#3D1E14] sticky top-0 z-30 shadow-md text-amber-50">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#5C2D14] text-[#1A0A04] flex items-center justify-center shadow-md font-black">
-              <Cake className="w-5 h-5 text-[#1A0A04]" />
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#5C2D14] to-[#3B1C0D] text-amber-300 flex items-center justify-center shadow-md font-black border border-amber-500/30">
+              <Cake className="w-5 h-5 text-amber-300" />
             </div>
             <div>
               <span className="font-serif font-black text-base text-amber-100 block leading-tight">
-                Cake<span className="text-[#5C2D14]">Campus</span>
+                Cake<span className="text-amber-400">Campus</span>
               </span>
               <span className="text-[10px] text-amber-300/70 font-medium">Order today, celebrate tomorrow</span>
             </div>
@@ -177,7 +177,7 @@ export const CollegeSelectScreen: React.FC = () => {
                       </div>
 
                       {isSelected ? (
-                        <div className="w-6 h-6 rounded-full bg-[#5C2D14] text-[#1A0A04] flex items-center justify-center shadow-xs">
+                        <div className="w-6 h-6 rounded-full bg-[#5C2D14] text-white flex items-center justify-center shadow-xs">
                           <CheckCircle2 className="w-4 h-4 stroke-[3]" />
                         </div>
                       ) : (
@@ -201,8 +201,8 @@ export const CollegeSelectScreen: React.FC = () => {
                     disabled={isSubmitting}
                     className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
                       isSelected
-                        ? 'bg-[#5C2D14] text-[#1A0A04] font-black shadow-xs'
-                        : 'bg-stone-100 group-hover:bg-[#5C2D14] text-stone-700 group-hover:text-[#1A0A04] group-hover:font-black'
+                        ? 'bg-gradient-to-r from-[#5C2D14] to-[#3B1C0D] text-white font-black shadow-xs'
+                        : 'bg-stone-100 group-hover:bg-[#5C2D14] text-stone-700 group-hover:text-white group-hover:font-black'
                     }`}
                   >
                     {isSubmitting && isSelected ? (
