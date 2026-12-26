@@ -1,69 +1,52 @@
 @import "tailwindcss";
 
-/* ── Chocolate Brown + White theme tokens ── */
-:root {
-  --choc-darkest:   #1A0A04;
-  --choc-dark:      #23120B;
-  --choc-mid:       #3B1C0D;
-  --choc-light:     #5C2D14;
-  --choc-bg:        #F5EDE4;
-  --brown:           #5C2D14;
-  --brown-light:     #7C5542;
-  --brown-pale:      #E4D5C7;
-  --cream:          #FFF8EE;
-  --text-dark:      #1C0D08;
-  --text-muted:     #7C5542;
+/* Colours come from the hero photo: dark chocolate, strawberry and cream. Change them here, not in the screens. */
+@theme {
+  --color-ink: #24120e;
+  --color-cocoa: #3a221c;
+  --color-berry: #b01e33;
+  --color-berry-deep: #8a1426;
+  --color-muted: #6b5550;
+  --color-line: #eaddd8;
+  --color-blush: #faf3f1;
+  --color-cream: #f6e6df;
+  --font-sans: 'Figtree', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-serif: 'Gloock', 'Playfair Display', Georgia, serif;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
 }
 
 @layer base {
-  body {
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    background-color: var(--choc-bg);
-    color: var(--text-dark);
-  }
-  h1, h2, h3, h4, h5, h6, .font-heading {
-    font-family: 'Outfit', 'Cormorant Garamond', 'Plus Jakarta Sans', system-ui, sans-serif;
-  }
+  html { color-scheme: light; }
+  body { background: #fff; color: var(--color-ink); }
+  h1, h2, h3 { text-wrap: balance; }
+  button, [role='button'], summary { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--color-berry); outline-offset: 2px; }
 }
 
-@keyframes pageIn {
-  from { opacity: 0; transform: translateY(18px) scale(0.985); }
-  to   { opacity: 1; transform: translateY(0) scale(1); }
+@layer components {
+  .btn-primary, .btn-line { @apply inline-flex items-center justify-center gap-2 min-h-12 px-6 rounded-full text-base font-semibold transition-colors disabled:opacity-50; }
+  .btn-primary { @apply bg-berry text-white hover:bg-berry-deep; }
+  .btn-line { @apply border border-ink/25 text-ink hover:border-ink hover:bg-blush; }
+  .panel { @apply bg-white border border-line rounded-2xl; }
+  .field { @apply w-full min-h-12 px-4 rounded-xl bg-white border border-ink/20 text-ink placeholder:text-muted/70 focus:border-berry focus:outline-none; }
+  .page { @apply max-w-6xl mx-auto px-5 sm:px-8 py-10 sm:py-14; }
+  .page-title { @apply font-serif text-4xl sm:text-5xl leading-[1.08] text-ink; }
 }
-.page-enter { animation: pageIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
 
-@keyframes dripDown {
-  0%   { transform: translateY(-4px) scaleY(0.9); opacity: 0; }
-  25%  { opacity: 1; }
-  100% { transform: translateY(22px) scaleY(1.1); opacity: 0; }
-}
-.drip-anim { animation: dripDown 2.4s ease-in infinite; }
-.drip-anim-d1 { animation: dripDown 2.4s 0.4s ease-in infinite; }
-.drip-anim-d2 { animation: dripDown 2.4s 0.9s ease-in infinite; }
+/* Gloock has a single weight; never let the browser fake a bolder one */
+.font-serif { font-weight: 400; }
 
-@keyframes heroFloat {
-  0%, 100% { transform: translateY(0px) rotate(-0.4deg); }
-  50%       { transform: translateY(-10px) rotate(0.4deg); }
-}
-.hero-float { animation: heroFloat 5s ease-in-out infinite; }
+/* 16px stops iPhones zooming in when a field is tapped */
+input, select, textarea { font-size: 1rem; }
 
-@keyframes brownPulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(92,45,20,0.35); }
-  50%       { box-shadow: 0 0 24px 8px rgba(92,45,20,0.18); }
-}
-.brown-pulse { animation: brownPulse 2.5s ease-in-out infinite; }
-
-::-webkit-scrollbar { width: 5px; height: 5px; }
-::-webkit-scrollbar-track { background: var(--choc-bg); }
-::-webkit-scrollbar-thumb { background: var(--brown); border-radius: 9999px; border: 1px solid var(--choc-bg); }
-::-webkit-scrollbar-thumb:hover { background: var(--brown-light); }
+@keyframes pageIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.page-enter { animation: pageIn 0.35s ease-out both; }
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
-.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+.no-scrollbar { scrollbar-width: none; }
 
-.text-brown-gradient {
-  background: linear-gradient(135deg, #5C2D14 0%, #7C5542 50%, #3B1C0D 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }

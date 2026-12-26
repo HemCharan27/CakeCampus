@@ -1,3 +1,5 @@
+import { DateTime } from 'luxon';
+
 // API base configuration
 // Normalizes the API base URL from VITE_API_URL (stripping trailing /api or slashes).
 // In development, defaults to 'http://localhost:4000'.
@@ -20,7 +22,25 @@ export const API_BASE = normalizeApiBase(envApiUrl, isDevMode);
 export function formatApiError(err: any, fallback = 'Server connection error.'): string {
   const msg = err?.message || (typeof err === 'string' ? err : '');
   if (!msg || msg === 'Failed to fetch' || msg.includes('Failed to fetch') || msg.includes('NetworkError') || msg.includes('Load failed')) {
-    return 'Unable to connect to the backend server. Please make sure the backend server is running on port 4000 (npm run server).';
+    return 'We couldn’t reach CakeCampus. Check your connection and try again.';
   }
   return msg || fallback;
 }
+
+// Orders for a day close at 6 PM IST the day before (the server enforces the same rule)
+export function orderDeadline(now: DateTime = DateTime.now()) {
+  const ist = now.setZone('Asia/Kolkata');
+  const closed = ist.hour >= 18;
+  const pickup = ist.plus({ days: closed ? 2 : 1 });
+  return {
+    earliestPickup: pickup.toFormat('yyyy-MM-dd'),
+    text: closed ? `Order by 6 PM tomorrow for pickup on ${pickup.toFormat('cccc')}` : 'Order by 6 PM today for pickup tomorrow'
+  };
+}
+
+// Shown in the footer, contact page and FAQ
+export const SUPPORT = {
+  email: 'cakecampuss@gmail.com',
+  phone: '+91 9010677012',
+  pickupHours: '11:00 AM – 6:00 PM'
+};

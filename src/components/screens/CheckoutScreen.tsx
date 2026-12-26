@@ -19,7 +19,7 @@ import {
   Image as ImageIcon,
   X
 } from 'lucide-react';
-import { API_BASE } from '../../config';
+import { orderDeadline, API_BASE } from '../../config';
 
 const IST_ZONE = 'Asia/Kolkata';
 
@@ -46,13 +46,7 @@ export const CheckoutScreen: React.FC = () => {
   // Used once: the next visit to checkout should start from the cart
   useEffect(() => setResumePayment(null), []);
 
-  const calculateEarliestPickupDate = () => {
-    const nowIST = DateTime.now().setZone(IST_ZONE);
-    const daysToAdd = nowIST.hour >= 18 ? 2 : 1;
-    return nowIST.plus({ days: daysToAdd }).toFormat('yyyy-MM-dd');
-  };
-
-  const earliestDateStr = calculateEarliestPickupDate();
+  const earliestDateStr = orderDeadline().earliestPickup;
 
   const [name, setName] = useState(customerUser?.name || '');
   const [phone, setPhone] = useState(customerUser?.phone || '');
@@ -88,10 +82,10 @@ export const CheckoutScreen: React.FC = () => {
   if (cart.length === 0 && step === 'details') {
     return (
       <div className="max-w-xl mx-auto px-4 py-20 text-center space-y-4">
-        <p className="text-sm text-[#7C5542]">Your cart is empty</p>
+        <p className="text-base text-muted">Your cart is empty</p>
         <button
           onClick={() => setCurrentScreen('catalog')}
-          className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#5C2D14] to-[#3B1C0D] text-white text-xs font-bold cursor-pointer shadow-md"
+          className="px-5 py-2.5 rounded-xl bg-berry text-white text-sm font-bold cursor-pointer shadow-md"
         >
           Browse Bakery Menu
         </button>
@@ -330,21 +324,21 @@ export const CheckoutScreen: React.FC = () => {
   const qrImageUrl = customQr || (createdOrder?.upiQrString?.startsWith('http') ? createdOrder.upiQrString : `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(upiIntentUrl)}`);
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 pb-32 space-y-6">
+    <div className="page space-y-6">
       {/* Back button */}
       <button
         onClick={() => isResuming ? setCurrentScreen('track') : step === 'payment' ? setStep('details') : setCurrentScreen('cart')}
-        className="inline-flex items-center gap-1.5 text-xs font-bold text-[#7C5542] hover:text-[#1A0A04] transition-colors cursor-pointer"
+        className="inline-flex items-center gap-1.5 text-sm font-bold text-muted hover:text-ink transition-colors cursor-pointer"
       >
         <ArrowLeft className="w-4 h-4" />
         <span>{isResuming ? 'Back to My Orders' : step === 'payment' ? 'Back to Order Details' : 'Back to Cart'}</span>
       </button>
 
-      <div className="border-b border-[#5C2D14]/15 pb-3">
-        <h1 className="text-2xl font-black text-[#1A0A04] font-serif">
-          {step === 'details' ? 'Pre-Order Checkout' : 'Complete Payment'}
+      <div className="border-b border-line pb-3">
+        <h1 className="page-title">
+          {step === 'details' ? 'Checkout' : 'Payment'}
         </h1>
-        <p className="text-xs text-[#7C5542]">
+        <p className="text-sm text-muted">
           {step === 'details' 
             ? 'Enter student details and choose scheduled pickup date'
             : 'Scan QR to pay and submit transaction details for verification'
@@ -354,11 +348,11 @@ export const CheckoutScreen: React.FC = () => {
 
       {/* Error Alert */}
       {errorMessage && (
-        <div className="p-4 rounded-xl bg-[#5C2D14]/10 border border-[#5C2D14]/25 text-[#1A0A04] text-xs font-semibold flex items-start gap-2.5 shadow-xs">
-          <AlertCircle className="w-4 h-4 text-[#5C2D14] shrink-0 mt-0.5" />
+        <div className="p-4 rounded-xl bg-berry/10 border border-line text-ink text-sm font-semibold flex items-start gap-2.5">
+          <AlertCircle className="w-4 h-4 text-berry shrink-0 mt-0.5" />
           <div className="flex-1">
             <p className="font-bold">Notice</p>
-            <p className="font-normal text-[#7C5542] mt-0.5">{errorMessage}</p>
+            <p className="font-normal text-muted mt-0.5">{errorMessage}</p>
           </div>
         </div>
       )}
@@ -368,33 +362,33 @@ export const CheckoutScreen: React.FC = () => {
           {/* Left 2 Cols: Details & Date */}
           <div className="lg:col-span-2 space-y-6">
             {/* Pickup Point Notice */}
-            <div className="bg-[#FFF8EE] p-5 rounded-2xl border border-[#5C2D14]/15 shadow-xs space-y-3">
+            <div className="bg-white p-5 rounded-2xl border border-line space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-xs font-bold text-[#1A0A04] uppercase tracking-wide flex items-center gap-1.5">
-                  <MapPin className="w-4 h-4 text-[#5C2D14]" />
+                <h2 className="text-sm font-bold text-ink flex items-center gap-1.5">
+                  <MapPin className="w-4 h-4 text-berry" />
                   <span>Pickup Location</span>
                 </h2>
-                <span className="text-[11px] bg-[#5C2D14]/10 text-[#3B1C0D] font-bold px-2.5 py-0.5 rounded-full border border-[#5C2D14]/25">
+                <span className="text-sm bg-berry/10 text-berry-deep font-bold px-2.5 py-0.5 rounded-full border border-line">
                   Fixed Point
                 </span>
               </div>
-              <div className="bg-[#F5EDE4] p-3.5 rounded-xl border border-[#5C2D14]/20">
-                <p className="text-sm font-bold text-[#1A0A04]">{selectedCollege?.pickupPoint || 'CakeCampus Point'}</p>
-                <p className="text-xs text-[#7C5542] mt-0.5">
+              <div className="bg-blush p-3.5 rounded-xl border border-line">
+                <p className="text-base font-bold text-ink">{selectedCollege?.pickupPoint || 'CakeCampus Point'}</p>
+                <p className="text-sm text-muted mt-0.5">
                   {selectedCollege?.name || customerUser?.college || 'Your campus'}
                 </p>
               </div>
             </div>
 
             {/* Pickup Date */}
-            <div className="bg-[#FFF8EE] p-5 rounded-2xl border-2 border-[#5C2D14]/30 shadow-xs space-y-3">
+            <div className="bg-white p-5 rounded-2xl border-2 border-berry/30 space-y-3">
               <div className="flex items-center justify-between">
-                <label htmlFor="pickup-date-input" className="text-xs font-bold text-[#1A0A04] uppercase tracking-wide flex items-center gap-1.5">
-                  <Calendar className="w-4 h-4 text-[#5C2D14]" />
-                  <span>Delivery / Pickup Date <span className="text-[#5C2D14] font-black">* REQUIRED</span></span>
+                <label htmlFor="pickup-date-input" className="text-sm font-bold text-ink flex items-center gap-1.5">
+                  <Calendar className="w-4 h-4 text-berry" />
+                  <span>Delivery / Pickup Date </span>
                 </label>
-                <span className="text-[11px] bg-[#5C2D14]/15 text-[#7C5542] font-bold px-2 py-0.5 rounded-md">
-                  Strict 6 PM Cutoff
+                <span className="text-sm bg-berry/15 text-muted font-bold px-2 py-0.5 rounded-md">
+                  Order by 6 PM the day before
                 </span>
               </div>
 
@@ -406,13 +400,13 @@ export const CheckoutScreen: React.FC = () => {
                   value={pickupDate}
                   onChange={(e) => setPickupDate(e.target.value)}
                   required
-                  className="w-full px-4 py-3 rounded-xl bg-[#F5EDE4] border-2 border-[#5C2D14]/25 focus:border-[#5C2D14] focus:outline-hidden text-sm font-bold text-[#1A0A04]"
+                  className="field"
                 />
-                <div className="bg-[#5C2D14]/10 p-3 rounded-xl border border-[#5C2D14]/25 text-xs text-[#1A0A04] flex items-start gap-2">
-                  <Clock className="w-4 h-4 text-[#5C2D14] shrink-0 mt-0.5" />
+                <div className="bg-berry/10 p-3 rounded-xl border border-line text-sm text-ink flex items-start gap-2">
+                  <Clock className="w-4 h-4 text-berry shrink-0 mt-0.5" />
                   <div>
                     <p className="font-bold">Cutoff Policy:</p>
-                    <p className="text-[11px] text-[#7C5542] mt-0.5">
+                    <p className="text-sm text-muted mt-0.5">
                       Orders for this date close at <strong>6:00 PM the previous day</strong>. Earliest available pickup date is <strong>{DateTime.fromISO(earliestDateStr).toFormat('dd LLL yyyy')}</strong>.
                     </p>
                   </div>
@@ -421,13 +415,13 @@ export const CheckoutScreen: React.FC = () => {
             </div>
 
             {/* Customer Details */}
-            <div className="bg-[#FFF8EE] p-5 rounded-2xl border border-[#5C2D14]/15 shadow-xs space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#5C2D14]/15 pb-3">
-                <h2 className="text-xs font-bold text-[#1A0A04] uppercase tracking-wide">
+            <div className="bg-white p-5 rounded-2xl border border-line space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-line pb-3">
+                <h2 className="text-sm font-bold text-ink">
                   Student / Customer Details
                 </h2>
                 {customerUser ? (
-                  <span className="text-[11px] bg-emerald-50 text-emerald-800 font-bold px-2.5 py-1 rounded-full border border-emerald-200 inline-flex items-center gap-1">
+                  <span className="text-sm bg-emerald-50 text-emerald-800 font-bold px-2.5 py-1 rounded-full border border-emerald-200 inline-flex items-center gap-1">
                     <CheckCircle2 className="w-3 h-3 text-emerald-600" />
                     <span>Auto-filled from {customerUser.name}</span>
                   </span>
@@ -438,9 +432,9 @@ export const CheckoutScreen: React.FC = () => {
                       setAuthModalMode('google');
                       setIsAuthModalOpen(true);
                     }}
-                    className="text-[11px] text-[#5C2D14] hover:text-[#7C5542] font-bold inline-flex items-center gap-1 cursor-pointer"
+                    className="text-sm text-berry hover:text-muted font-bold inline-flex items-center gap-1 cursor-pointer"
                   >
-                    <Sparkles className="w-3 h-3 text-[#5C2D14]" />
+                    <Sparkles className="w-3 h-3 text-berry" />
                     <span>Sign in with Google to auto-fill</span>
                   </button>
                 )}
@@ -448,24 +442,24 @@ export const CheckoutScreen: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#7C5542]">
-                    Full Name <span className="text-[#5C2D14]">*</span>
+                  <label className="text-sm font-semibold text-muted">
+                    Full Name <span className="text-berry">*</span>
                   </label>
                   <input
                     type="text"
-                    placeholder="e.g. Charan Veesam"
+                    placeholder="Your full name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     required
                     maxLength={100}
                     onInput={(e: React.FormEvent<HTMLInputElement>) => { e.currentTarget.value = e.currentTarget.value.replace(/[<>\{}]/g, '') }}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 focus:border-[#5C2D14] focus:outline-hidden text-xs text-[#1A0A04]"
+                    className="field"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#7C5542]">
-                    Mobile Phone Number <span className="text-[#5C2D14]">*</span>
+                  <label className="text-sm font-semibold text-muted">
+                    Mobile Phone Number <span className="text-berry">*</span>
                   </label>
                   <input
                     type="tel"
@@ -475,13 +469,13 @@ export const CheckoutScreen: React.FC = () => {
                     required
                     maxLength={10}
                     onInput={(e: React.FormEvent<HTMLInputElement>) => { e.currentTarget.value = e.currentTarget.value.replace(/\D/g, '') }}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 focus:border-[#5C2D14] focus:outline-hidden text-xs text-[#1A0A04]"
+                    className="field"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#7C5542]">
-                    Email Address <span className="text-[#5C2D14]">*</span>
+                  <label className="text-sm font-semibold text-muted">
+                    Email Address <span className="text-berry">*</span>
                   </label>
                   <input
                     type="email"
@@ -490,13 +484,13 @@ export const CheckoutScreen: React.FC = () => {
                     onChange={(e) => setEmail(e.target.value)}
                     required
                     maxLength={254}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 focus:border-[#5C2D14] focus:outline-hidden text-xs text-[#1A0A04]"
+                    className="field"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#7C5542]">
-                    Student Roll Number <span className="text-[#5C2D14]">*</span>
+                  <label className="text-sm font-semibold text-muted">
+                    Student Roll Number <span className="text-berry">*</span>
                   </label>
                   <input
                     type="text"
@@ -506,72 +500,72 @@ export const CheckoutScreen: React.FC = () => {
                     required
                     maxLength={30}
                     onInput={(e: React.FormEvent<HTMLInputElement>) => { e.currentTarget.value = e.currentTarget.value.toUpperCase().replace(/[^A-Z0-9\-\/]/g, '') }}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 focus:border-[#5C2D14] focus:outline-hidden text-xs text-[#1A0A04] uppercase"
+                    className="field uppercase"
                   />
                 </div>
               </div>
 
               {/* Cake Message */}
               <div className="space-y-1.5 pt-2">
-                <label className="text-xs font-semibold text-[#7C5542]">
+                <label className="text-sm font-semibold text-muted">
                   Message or Name on Cake (Optional)
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. Happy 20th Birthday Ananya! 🎉"
+                  placeholder="e.g. Happy 20th Birthday Ananya!"
                   value={cakeMessage}
                   onChange={(e) => setCakeMessage(e.target.value)}
                   maxLength={45}
                   onInput={(e: React.FormEvent<HTMLInputElement>) => { e.currentTarget.value = e.currentTarget.value.replace(/[<>\{}]/g, '') }}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 focus:border-[#5C2D14] focus:outline-hidden text-xs text-[#1A0A04]"
+                  className="field"
                 />
-                <span className="text-[10px] text-[#7C5542]/70 block text-right">Max 45 chars</span>
+                <span className="text-sm text-muted block text-right">Max 45 chars</span>
               </div>
             </div>
           </div>
 
           {/* Right 1 Col: Summary & Place Order Button */}
-          <div className="bg-[#FFF8EE] p-6 rounded-3xl border border-[#5C2D14]/15 shadow-xs space-y-5">
-            <h2 className="text-base font-bold text-[#1A0A04] border-b border-[#5C2D14]/15 pb-3">
+          <div className="bg-white p-6 rounded-2xl border border-line space-y-5">
+            <h2 className="text-base font-bold text-ink border-b border-line pb-3">
               Order Summary
             </h2>
 
             {/* Items Recap */}
             <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
               {cart.map(item => (
-                <div key={item.id} className="flex justify-between text-xs text-[#7C5542] pb-1.5 border-b border-[#5C2D14]/15">
+                <div key={item.id} className="flex justify-between text-sm text-muted pb-1.5 border-b border-line">
                   <div>
-                    <span className="font-semibold text-[#1A0A04]">{item.qty}x {item.cakeName}</span>
-                    <span className="block text-[10px] text-[#7C5542]/70">{item.weightKey} • {item.flavourKey}</span>
+                    <span className="font-semibold text-ink">{item.qty}x {item.cakeName}</span>
+                    <span className="block text-sm text-muted">{item.weightKey} • {item.flavourKey}</span>
                   </div>
-                  <span className="font-bold text-[#1A0A04]">₹{item.lineTotal}</span>
+                  <span className="font-bold text-ink">₹{item.lineTotal}</span>
                 </div>
               ))}
             </div>
 
             {/* Totals */}
-            <div className="space-y-2 text-xs text-[#7C5542] pt-2 border-t border-[#5C2D14]/15">
+            <div className="space-y-2 text-sm text-muted pt-2 border-t border-line">
               <div className="flex justify-between">
                 <span>Items Total</span>
-                <span className="font-semibold text-[#1A0A04]">₹{itemsTotal}</span>
+                <span className="font-semibold text-ink">₹{itemsTotal}</span>
               </div>
               <div className="flex justify-between">
                 <span>Campus Delivery Charge</span>
-                <span className="font-semibold text-[#1A0A04]">₹{localDeliveryCharge}</span>
+                <span className="font-semibold text-ink">₹{localDeliveryCharge}</span>
               </div>
-              <div className="pt-2 border-t border-[#5C2D14]/20 flex justify-between items-baseline font-bold text-sm text-[#1A0A04]">
+              <div className="pt-2 border-t border-line flex justify-between items-baseline font-bold text-base text-ink">
                 <span>Total Payable</span>
-                <span className="text-xl text-[#5C2D14] font-black">₹{localGrandTotal}</span>
+                <span className="text-xl text-berry font-semibold">₹{localGrandTotal}</span>
               </div>
             </div>
 
             {/* Payment Trust Badges */}
-            <div className="bg-[#F5EDE4] p-3 rounded-xl border border-[#5C2D14]/15 space-y-1.5 text-[11px] text-[#7C5542]">
-              <div className="flex items-center gap-1.5 font-bold text-[#1A0A04]">
+            <div className="bg-blush p-3 rounded-xl border border-line space-y-1.5 text-sm text-muted">
+              <div className="flex items-center gap-1.5 font-bold text-ink">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
                 <span>Campus Secure Pre-Order</span>
               </div>
-              <p className="text-[10px] text-[#7C5542]">
+              <p className="text-sm text-muted">
                 Pickup date is locked and scheduled fresh for {selectedCollege?.pickupPoint || 'CakeCampus Point'}.
               </p>
             </div>
@@ -580,16 +574,16 @@ export const CheckoutScreen: React.FC = () => {
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full py-4 rounded-xl bg-gradient-to-r from-[#5C2D14] to-[#3B1C0D] hover:from-[#4A2410] hover:to-[#2D160D] disabled:opacity-60 text-white font-black text-sm shadow-lg shadow-[#5C2D14]/30 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98 border border-amber-400/30"
+              className="btn-primary w-full min-h-14!"
             >
               {isLoading ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin text-amber-300" />
+                  <Loader2 className="w-4 h-4 animate-spin" />
                   <span>Preparing Payment...</span>
                 </>
               ) : (
                 <>
-                  <CheckCircle2 className="w-4 h-4 text-amber-300" />
+                  <CheckCircle2 className="w-4 h-4" />
                   <span>Proceed to Payment</span>
                 </>
               )}
@@ -601,23 +595,23 @@ export const CheckoutScreen: React.FC = () => {
       {step === 'payment' && (
         <form onSubmit={handlePaymentSubmit} className="max-w-2xl mx-auto space-y-6">
           {createdOrder?.status === 'PAYMENT_REJECTED' && (
-            <div className="bg-amber-50 p-3.5 rounded-xl border border-amber-300 text-xs text-amber-950 leading-relaxed">
+            <div className="bg-amber-50 p-3.5 rounded-xl border border-amber-300 text-sm text-amber-950 leading-relaxed">
               <strong>Payment rejected:</strong> {createdOrder.order?.payment?.rejectionReason || 'Payment could not be verified.'}
               <p className="mt-1">If the money has already left your account, <strong>don't pay again</strong>. Just enter the correct reference number and screenshot below.</p>
             </div>
           )}
-          <div className="bg-[#FFF8EE] p-6 rounded-3xl border-2 border-[#5C2D14]/30 shadow-sm space-y-6">
+          <div className="bg-white p-6 rounded-2xl border-2 border-berry/30 space-y-6">
             <div className="text-center space-y-2">
-              <h2 className="text-xl font-black text-[#1A0A04] flex items-center justify-center gap-2">
-                <QrCode className="w-5 h-5 text-[#5C2D14]" />
+              <h2 className="text-xl font-semibold text-ink flex items-center justify-center gap-2">
+                <QrCode className="w-5 h-5 text-berry" />
                 Scan to Pay
               </h2>
-              <p className="text-sm text-[#7C5542] font-medium">Order ID: <span className="font-mono font-bold text-[#1A0A04]">{finalOrderId}</span></p>
+              <p className="text-base text-muted font-medium">Order ID: <span className="font-bold text-ink">{finalOrderId}</span></p>
             </div>
 
-            <div className="bg-[#F5EDE4] p-6 rounded-2xl border border-[#5C2D14]/20 space-y-6">
+            <div className="bg-blush p-6 rounded-2xl border border-line space-y-6">
               <div className="flex flex-col items-center gap-4">
-                <div className="relative bg-[#FFF8EE] p-3 rounded-2xl border-2 border-[#5C2D14]/25 shadow-sm">
+                <div className="relative bg-white p-3 rounded-2xl border-2 border-line">
                   <img
                     src={qrImageUrl}
                     alt="Campus UPI QR"
@@ -626,13 +620,13 @@ export const CheckoutScreen: React.FC = () => {
                 </div>
                 
                 <div className="text-center space-y-1">
-                  <p className="text-sm font-bold text-[#7C5542]">Amount to Pay</p>
+                  <p className="text-base font-bold text-muted">Amount to Pay</p>
                   <div className="flex items-center justify-center gap-2">
-                    <p className="text-3xl font-black text-[#5C2D14] font-serif">₹{finalTotalAmount}</p>
+                    <p className="text-3xl font-semibold text-berry font-serif">₹{finalTotalAmount}</p>
                     <button
                       type="button"
                       onClick={() => handleCopy(finalTotalAmount.toString(), 'amount')}
-                      className="p-1.5 rounded-lg bg-[#5C2D14]/15 hover:bg-[#5C2D14]/20 text-[#7C5542] cursor-pointer transition-colors"
+                      className="p-1.5 rounded-lg bg-berry/15 hover:bg-berry/20 text-muted cursor-pointer transition-colors"
                       title="Copy Amount"
                     >
                       {copiedAmount ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
@@ -641,15 +635,15 @@ export const CheckoutScreen: React.FC = () => {
                 </div>
 
                 <div className="w-full space-y-3">
-                  <div className="bg-[#FFF8EE] p-3 rounded-xl border border-[#5C2D14]/20 flex items-center justify-between gap-3">
+                  <div className="bg-white p-3 rounded-xl border border-line flex items-center justify-between gap-3">
                     <div className="truncate">
-                      <span className="text-xs text-[#7C5542] block font-semibold mb-0.5">UPI ID</span>
-                      <span className="font-mono font-bold text-[#1A0A04]">{finalUpiId}</span>
+                      <span className="text-sm text-muted block font-semibold mb-0.5">UPI ID</span>
+                      <span className="font-bold text-ink">{finalUpiId}</span>
                     </div>
                     <button
                       type="button"
                       onClick={() => handleCopy(finalUpiId, 'upi')}
-                      className="px-3 py-1.5 rounded-lg bg-[#F5EDE4] hover:bg-[#5C2D14]/15 text-[#7C5542] font-bold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
+                      className="px-3 py-1.5 rounded-lg bg-blush hover:bg-berry/15 text-muted font-bold text-sm flex items-center gap-1.5 shrink-0 cursor-pointer"
                     >
                       {copiedUpi ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
                       <span>{copiedUpi ? 'Copied' : 'Copy'}</span>
@@ -660,16 +654,16 @@ export const CheckoutScreen: React.FC = () => {
                 {/* Direct UPI App launcher */}
                 <a
                   href={upiIntentUrl}
-                  className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition-all"
+                  className="w-full py-3 px-4 rounded-xl border border-ink/25 hover:bg-white text-ink font-bold text-base flex items-center justify-center gap-2 transition-all"
                 >
-                  <span>Pay via UPI App (GPay / PhonePe / Paytm) ↗</span>
+                  <span>Pay via UPI App (GPay / PhonePe / Paytm)</span>
                 </a>
               </div>
             </div>
 
-            <div className="space-y-5 pt-4 border-t border-[#5C2D14]/20">
+            <div className="space-y-5 pt-4 border-t border-line">
               <div className="space-y-2">
-                <label className="text-sm font-bold text-[#1A0A04] block">
+                <label className="text-base font-bold text-ink block">
                   UPI UTR / Transaction Reference Number <span className="text-red-600">*</span>
                 </label>
                 <input
@@ -681,28 +675,28 @@ export const CheckoutScreen: React.FC = () => {
                   maxLength={30}
                   onInput={(e: React.FormEvent<HTMLInputElement>) => { e.currentTarget.value = e.currentTarget.value.replace(/[^A-Za-z0-9]/g, '') }}
                   required
-                  className="w-full px-4 py-3 rounded-xl bg-[#FFF8EE] border-2 border-[#5C2D14]/25 focus:border-[#5C2D14] focus:outline-hidden font-mono text-sm text-[#1A0A04] font-bold tracking-wider"
+                  className="field"
                 />
-                <p className="text-xs text-[#7C5542]">Enter the 12-digit reference number from your Google Pay, PhonePe, or Paytm receipt.</p>
+                <p className="text-sm text-muted">Enter the 12-digit reference number from your Google Pay, PhonePe, or Paytm receipt.</p>
               </div>
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <label className="text-sm font-bold text-[#1A0A04] block">
+                  <label className="text-base font-bold text-ink block">
                     Payment Screenshot <span className="text-red-600">*</span>
                   </label>
-                  <span className="text-[11px] font-bold text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded-md">
+                  <span className="text-sm font-bold text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded-md">
                     Required for Admin Verification
                   </span>
                 </div>
                 
                 {!screenshotPreview ? (
-                  <label className="border-2 border-dashed border-[#5C2D14]/35 hover:border-[#5C2D14] rounded-xl p-6 flex flex-col items-center justify-center gap-2 bg-[#F5EDE4] hover:bg-[#5C2D14]/10 cursor-pointer transition-colors">
-                    <div className="w-10 h-10 rounded-full bg-[#5C2D14]/15 flex items-center justify-center text-[#5C2D14]">
+                  <label className="border-2 border-dashed border-berry/35 hover:border-berry rounded-xl p-6 flex flex-col items-center justify-center gap-2 bg-blush hover:bg-berry/10 cursor-pointer transition-colors">
+                    <div className="w-10 h-10 rounded-full bg-berry/15 flex items-center justify-center text-berry">
                       <Upload className="w-5 h-5" />
                     </div>
-                    <span className="text-xs font-bold text-[#1A0A04]">Click to upload payment screenshot</span>
-                    <span className="text-[10px] text-[#7C5542]">JPEG, PNG, WebP up to 5MB (Screenshot with UTR & Amount)</span>
+                    <span className="text-sm font-bold text-ink">Click to upload payment screenshot</span>
+                    <span className="text-sm text-muted">JPEG, PNG, WebP up to 5MB (Screenshot with UTR & Amount)</span>
                     <input
                       type="file"
                       accept="image/jpeg,image/png,image/webp"
@@ -711,8 +705,8 @@ export const CheckoutScreen: React.FC = () => {
                     />
                   </label>
                 ) : (
-                  <div className="relative inline-block bg-[#F5EDE4] p-2 rounded-xl border border-[#5C2D14]/20">
-                    <img src={screenshotPreview} alt="Screenshot Preview" className="h-36 rounded-lg border border-[#5C2D14]/20 object-cover" />
+                  <div className="relative inline-block bg-blush p-2 rounded-xl border border-line">
+                    <img src={screenshotPreview} alt="Screenshot Preview" className="h-36 rounded-lg border border-line object-cover" />
                     <button
                       type="button"
                       onClick={() => {
@@ -724,7 +718,7 @@ export const CheckoutScreen: React.FC = () => {
                     >
                       <X className="w-4 h-4" />
                     </button>
-                    <p className="text-[11px] font-bold text-emerald-700 mt-1.5 flex items-center gap-1">
+                    <p className="text-sm font-bold text-emerald-700 mt-1.5 flex items-center gap-1">
                       <Check className="w-3.5 h-3.5" /> Screenshot Attached
                     </p>
                   </div>
@@ -733,24 +727,24 @@ export const CheckoutScreen: React.FC = () => {
 
               <div className="bg-amber-50 p-3.5 rounded-xl border border-amber-300 flex gap-2.5">
                 <AlertCircle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
-                <p className="text-xs text-amber-950 font-medium leading-relaxed">
-                  ⚠️ <strong>Verification Notice:</strong> Admin verifies both the UTR number and the payment screenshot against the bank statement before confirming your order.
+                <p className="text-sm text-amber-950 font-medium leading-relaxed">
+                  <strong>Verification Notice:</strong> Admin verifies both the UTR number and the payment screenshot against the bank statement before confirming your order.
                 </p>
               </div>
 
               <button
                 type="submit"
                 disabled={isLoading || !upiUtr || upiUtr.length < 8 || !screenshotBase64}
-                className="w-full py-4 rounded-xl bg-gradient-to-r from-[#5C2D14] to-[#3B1C0D] hover:from-[#4A2410] hover:to-[#2D160D] disabled:opacity-50 disabled:cursor-not-allowed text-white font-black text-sm shadow-lg shadow-[#5C2D14]/30 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98 border border-amber-400/30"
+                className="btn-primary w-full min-h-14!"
               >
                 {isLoading ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin text-amber-300" />
+                    <Loader2 className="w-4 h-4 animate-spin" />
                     <span>Submitting Payment Proof...</span>
                   </>
                 ) : (
                   <>
-                    <CheckCircle2 className="w-4 h-4 text-amber-300" />
+                    <CheckCircle2 className="w-4 h-4" />
                     <span>Confirm Order &amp; Submit Payment Details</span>
                   </>
                 )}

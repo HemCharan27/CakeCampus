@@ -252,3 +252,19 @@ export function validateWeightArray(
   }
   return ok(cleaned);
 }
+
+/** Reads the file's own signature, so a mislabelled or unsafe file (e.g. SVG) is never stored or served. */
+export function imageMime(data: Buffer): 'image/jpeg' | 'image/png' | 'image/webp' | null {
+  if (data.subarray(0, 3).toString('hex') === 'ffd8ff') return 'image/jpeg';
+  if (data.subarray(0, 8).toString('hex') === '89504e470d0a1a0a') return 'image/png';
+  if (data.subarray(0, 4).toString('latin1') === 'RIFF' && data.subarray(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
+  return null;
+}
+
+export function validateImageData(raw: unknown): VResult<Buffer> {
+  const match = String(raw || '').match(/^data:image\/[a-z+.-]+;base64,([A-Za-z0-9+/=]+)$/);
+  const data = Buffer.from(match?.[1] || '', 'base64');
+  if (!imageMime(data)) return err('Photo must be a JPEG, PNG or WebP image.');
+  if (data.length > 3 * 1024 * 1024) return err('Photo is too large (max 3 MB).');
+  return ok(data);
+}

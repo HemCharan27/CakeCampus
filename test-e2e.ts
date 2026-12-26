@@ -1,4 +1,4 @@
-import { normalizeApiBase } from './src/config';
+import { normalizeApiBase, orderDeadline } from './src/config';
 import { DateTime } from 'luxon';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -14,8 +14,9 @@ const { checkPickupCutoff, paymentClosedReason, validateAndCalculateOrder } = aw
 const {
   getCakes, saveOrder, findOrdersForTracking, updateOrderStatusInDb, findAdminByEmail, getAdminById,
   createCakeInDb, updateCakeInDb, deleteCakeInDb, createCustomerUser, createOrUpdateGoogleUser,
-  getOrdersForCustomer, getColleges, createCollegeInDb, deleteCollegeInDb, updateUserProfile
+  getOrdersForCustomer, getColleges, createCollegeInDb, deleteCollegeInDb, updateUserProfile, saveImage, getImage
 } = await import('./src/server/models');
+const { validateImageData } = await import('./src/server/validation');
 const { verifyFirebaseIdToken } = await import('./src/server/firebaseAuth');
 
 const IST_ZONE = 'Asia/Kolkata';
@@ -333,6 +334,21 @@ async function runTests() {
     normalizeApiBase('', true) === 'http://localhost:4000',
     'Defaults to localhost:4000 in dev mode when VITE_API_URL is unset'
   );
+
+  const at = (hour: number) => orderDeadline(DateTime.fromISO(`2026-12-26T${hour}:00`, { zone: IST_ZONE }));
+  assert(at(17).earliestPickup === '2026-12-27' && at(18).earliestPickup === '2026-12-28' && at(18).text.endsWith('Monday'), 'Deadline wording follows the 6 PM cutoff');
+
+  // --- 10. Test Cake Photo Storage ---
+  console.log('\n--- 10. Testing Cake Photo Storage ---');
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  const asDataUrl = (mime: string, data: Buffer) => `data:${mime};base64,${data.toString('base64')}`;
+  const rejects = (raw: string) => !validateImageData(raw).valid;
+  const validPhoto = validateImageData(asDataUrl('image/jpeg', jpeg));
+  const photoUrl = await saveImage(validPhoto.valid ? validPhoto.value : Buffer.alloc(0));
+  const storedPhoto = await getImage(photoUrl.split('/').pop()!);
+  assert(!!storedPhoto && Buffer.from(storedPhoto).equals(jpeg), 'Saved photo reads back unchanged');
+  assert(rejects(asDataUrl('image/png', Buffer.from('<svg onload=alert(1)>'))), 'Rejects a file that only claims to be an image');
+  assert(rejects(asDataUrl('image/jpeg', Buffer.concat([jpeg, Buffer.alloc(3 * 1024 * 1024)]))), 'Rejects a photo over 3 MB');
 
   console.log(`\n🎉 Test Suite Completed: ${passed}/${total} assertions passed.`);
 }

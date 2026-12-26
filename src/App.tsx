@@ -2,6 +2,7 @@ import React from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { Header } from './components/Header';
 import { BottomNav } from './components/BottomNav';
+import { Footer } from './components/Footer';
 import { AuthModal } from './components/AuthModal';
 
 import { SignInScreen } from './components/screens/SignInScreen';
@@ -35,7 +36,7 @@ const AppContent: React.FC = () => {
 
   if (currentScreen === 'admin') {
     return (
-      <div className="min-h-screen bg-[#F5EDE4] text-[#1C0D08] flex flex-col font-sans selection:bg-yellow-100 selection:text-amber-900">
+      <div className="min-h-screen bg-white text-ink flex flex-col font-sans">
         <AdminScreen />
       </div>
     );
@@ -65,11 +66,12 @@ const AppContent: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F5EDE4] text-[#1C0D08] flex flex-col font-sans selection:bg-yellow-100 selection:text-amber-950">
+    <div className="min-h-screen bg-white text-ink flex flex-col font-sans">
       <Header />
       <main key={currentScreen} className="flex-1 page-enter">
         {renderScreen()}
       </main>
+      <Footer />
       <BottomNav />
 
       {/* Root-Level Auth Modal */}
@@ -78,16 +80,6 @@ const AppContent: React.FC = () => {
         onClose={() => setIsAuthModalOpen(false)}
         initialMode={authModalMode}
       />
-
-      {/* Footer */}
-      <footer className="bg-gradient-to-r from-[#1A0A04] via-[#23120B] to-[#1A0A04] border-t border-[#5C2D14]/20 py-8 text-center text-xs hidden md:block">
-        <div className="max-w-6xl mx-auto px-4 space-y-2">
-          <p className="font-bold text-brown-gradient text-sm">CakeCampus &bull; Order today, celebrate tomorrow</p>
-          <p className="text-[11px] text-amber-200/50">
-            Fixed Campus Pickup at CakeCampus Point &bull; Pre-orders cutoff at 6:00 PM IST previous day
-          </p>
-        </div>
-      </footer>
     </div>
   );
 };

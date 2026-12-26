@@ -66,13 +66,15 @@ const processImageFile = (file: File): Promise<string> => {
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         if (ctx) {
+          ctx.fillStyle = '#fff'; // transparent areas would otherwise turn black in a JPEG
+          ctx.fillRect(0, 0, width, height);
           ctx.drawImage(img, 0, 0, width, height);
           resolve(canvas.toDataURL('image/jpeg', 0.85));
         } else {
           resolve(result);
         }
       };
-      img.onerror = () => resolve(result);
+      img.onerror = () => reject(new Error(`"${file.name}" can't be opened here. Save it as a JPG or PNG and try again (iPhone HEIC photos often need this).`));
       img.src = result;
     };
     reader.onerror = (err) => reject(err);
@@ -88,8 +90,8 @@ const ALL_STATUSES: { key: CanonicalOrderStatus; label: string; badgeClass: stri
   { key: 'PAYMENT_REJECTED', label: 'Payment Rejected', badgeClass: 'bg-red-50 text-red-800 border-red-200' },
   { key: 'PREPARING', label: 'Preparing', badgeClass: 'bg-blue-50 text-blue-800 border-blue-200' },
   { key: 'READY_FOR_PICKUP', label: 'Ready for Pickup', badgeClass: 'bg-purple-50 text-purple-800 border-purple-200' },
-  { key: 'COMPLETED', label: 'Completed', badgeClass: 'bg-zinc-100 text-[#1A0A04] border-zinc-300' },
-  { key: 'CANCELLED', label: 'Cancelled', badgeClass: 'bg-[#5C2D14]/10 text-[#7C5542] border-[#5C2D14]/25' },
+  { key: 'COMPLETED', label: 'Completed', badgeClass: 'bg-blush text-ink border-zinc-300' },
+  { key: 'CANCELLED', label: 'Cancelled', badgeClass: 'bg-berry/10 text-muted border-line' },
 ];
 
 export const AdminScreen: React.FC = () => {
@@ -169,31 +171,64 @@ export const AdminScreen: React.FC = () => {
   const editFileInputRef = useRef<HTMLInputElement | null>(null);
   const addFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const handleDeviceUpload = async (files: FileList | null, isEditMode: boolean) => {
-    if (!files || files.length === 0) return;
+  // Saves one photo in the site's own storage and returns its permanent address
+  const uploadPhoto = async (file: File): Promise<string> => {
+    const imageData = await processImageFile(file);
+    const res = await fetch(`${API_BASE}/api/admin/images`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${adminToken}` },
+      body: JSON.stringify({ imageData })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Photo upload failed (${res.status}).`);
+    return `${API_BASE}${data.url}`;
+  };
+
+  const handleDeviceUpload = async (input: HTMLInputElement, isEditMode: boolean) => {
+    const files = Array.from(input.files || []);
+    input.value = ''; // lets the same file be picked again
+    if (!files.length) return;
     setIsUploadingImage(true);
     try {
-      const dataUrls: string[] = [];
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        if (file.type.startsWith('image/')) {
-          const dataUrl = await processImageFile(file);
-          dataUrls.push(dataUrl);
+      for (const file of files) {
+        const url = await uploadPhoto(file);
+        if (isEditMode) {
+          setEditingCake(prev => prev ? { ...prev, images: [...prev.images, url] } : null);
+        } else {
+          setNewCakeImages(prev => [...prev, url]);
         }
       }
-      if (isEditMode) {
-        setEditingCake(prev => prev ? ({
-          ...prev,
-          images: [...prev.images, ...dataUrls]
-        }) : null);
-      } else {
-        setNewCakeImages(prev => [...prev, ...dataUrls]);
-      }
-    } catch (err) {
-      console.error('File upload error:', err);
-      alert('Failed to process image file. Please try another image.');
+    } catch (err: any) {
+      alert(err.message);
     } finally {
       setIsUploadingImage(false);
+    }
+  };
+
+  // Swaps an item's main photo and saves it straight away
+  const [photoSavingId, setPhotoSavingId] = useState<string | null>(null);
+  const handleChangeCover = async (cake: CakeItem, input: HTMLInputElement) => {
+    const file = input.files?.[0];
+    input.value = '';
+    const id = cake.id || cake._id;
+    if (!file || !id) return;
+    setPhotoSavingId(id);
+    try {
+      const url = await uploadPhoto(file);
+      const res = await fetch(`${API_BASE}/api/admin/cakes/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${adminToken}` },
+        body: JSON.stringify({ images: [url, ...cake.images.slice(1)] })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'The photo was uploaded but the item could not be updated.');
+      await fetchCakes(true);
+      setStatusNotification(`New photo saved for ${cake.name}.`);
+      setTimeout(() => setStatusNotification(null), 3500);
+    } catch (err: any) {
+      alert(err.message);
+    } finally {
+      setPhotoSavingId(null);
     }
   };
 
@@ -278,7 +313,7 @@ export const AdminScreen: React.FC = () => {
       const data = await res.json();
       if (res.ok && data.success) {
         setCustomUpiQrUrl(data.qrUrl);
-        setStatusNotification('Custom UPI QR code uploaded & updated successfully! 🎉');
+        setStatusNotification('Custom UPI QR code uploaded & updated successfully.');
         setTimeout(() => setStatusNotification(null), 3500);
       } else {
         alert(data.error || 'Failed to upload QR code.');
@@ -354,7 +389,7 @@ export const AdminScreen: React.FC = () => {
       const data = await res.json();
       if (res.ok && data.success) {
         setSentEmailOrdersMap(prev => ({ ...prev, [orderId]: true }));
-        setStatusNotification(`Order confirmation email sent to ${customerEmail}! ✉️`);
+        setStatusNotification(`Order confirmation email sent to ${customerEmail}.`);
         setTimeout(() => setStatusNotification(null), 4000);
       } else {
         alert(data.error || 'Failed to dispatch email.');
@@ -756,51 +791,51 @@ export const AdminScreen: React.FC = () => {
         <div className="flex justify-between items-center mb-6">
           <button
             onClick={() => setCurrentScreen('home')}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#7C5542] hover:text-[#5C2D14] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-muted hover:text-berry transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Go to Customer Store</span>
           </button>
 
-          <span className="text-[11px] bg-[#5C2D14]/15 text-[#7C5542] font-bold px-2.5 py-1 rounded-full">
+          <span className="text-xs bg-berry/15 text-muted font-bold px-2.5 py-1 rounded-full">
             Admin Auth
           </span>
         </div>
 
-        <div className="bg-[#FFF8EE] p-6 sm:p-8 rounded-3xl border border-[#F3EAE3] shadow-lg space-y-6 text-center">
-          <div className="w-14 h-14 rounded-2xl bg-[#5C2D14]/10 text-[#5C2D14] flex items-center justify-center mx-auto border border-[#5C2D14]/25 shadow-xs">
+        <div className="bg-white p-6 sm:p-8 rounded-2xl border border-line shadow-lg space-y-6 text-center">
+          <div className="w-14 h-14 rounded-2xl bg-berry/10 text-berry flex items-center justify-center mx-auto border border-line">
             <Lock className="w-7 h-7" />
           </div>
 
           <div>
-            <h1 className="text-xl font-bold text-[#1A0A04] font-serif">CakeCampus Admin Portal</h1>
-            <p className="text-xs text-[#7C5542] mt-1">
+            <h1 className="text-xl font-bold text-ink font-serif">CakeCampus Admin Portal</h1>
+            <p className="text-xs text-muted mt-1">
               Management workspace for bakery menu, pricing tiers & student pre-orders
             </p>
           </div>
 
           {loginError && (
-            <div className="p-3 rounded-xl bg-[#5C2D14]/10 border border-[#5C2D14]/25 text-[#1A0A04] text-xs font-semibold">
+            <div className="p-3 rounded-xl bg-berry/10 border border-line text-ink text-xs font-semibold">
               {loginError}
             </div>
           )}
 
           <form onSubmit={handleLoginSubmit} className="space-y-4 text-left">
             <div className="space-y-1">
-              <label className="text-xs font-bold text-[#7C5542]">Admin Email</label>
+              <label className="text-xs font-bold text-muted">Admin Email</label>
               <input
                 type="email"
                 placeholder="Enter admin email"
                 value={emailInput}
                 onChange={(e) => setEmailInput(e.target.value)}
                 maxLength={254}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 focus:border-[#5C2D14] focus:outline-hidden text-xs text-[#1A0A04]"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-blush border border-line focus:border-berry focus:outline-hidden text-xs text-ink"
                 required
               />
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-bold text-[#7C5542]">Admin Password</label>
+              <label className="text-xs font-bold text-muted">Admin Password</label>
               <input
                 type="password"
                 placeholder="Enter admin password"
@@ -808,7 +843,7 @@ export const AdminScreen: React.FC = () => {
                 onChange={(e) => setPasswordInput(e.target.value)}
                 minLength={4}
                 maxLength={128}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 focus:border-[#5C2D14] focus:outline-hidden text-xs text-[#1A0A04]"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-blush border border-line focus:border-berry focus:outline-hidden text-xs text-ink"
                 required
               />
             </div>
@@ -816,7 +851,7 @@ export const AdminScreen: React.FC = () => {
             <button
               type="submit"
               disabled={isLoggingIn}
-              className="w-full py-3 rounded-xl bg-[#5C2D14] hover:bg-[#3B1C0D] text-white font-bold text-xs shadow-md shadow-[#5C2D14]/20 transition-all flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-3 rounded-xl bg-berry hover:bg-berry-deep text-white font-bold text-xs shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
               {isLoggingIn ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
               <span>Log In to Admin Dashboard</span>
@@ -824,7 +859,7 @@ export const AdminScreen: React.FC = () => {
           </form>
         </div>
 
-        <div className="text-center pt-8 text-xs text-[#7C5542]/70">
+        <div className="text-center pt-8 text-xs text-muted">
           CakeCampus Operations Panel • Fixed Pickup Management
         </div>
       </div>
@@ -842,25 +877,25 @@ export const AdminScreen: React.FC = () => {
   });
 
   return (
-    <div className="min-h-screen bg-[#FDFBF7] flex flex-col">
+    <div className="min-h-screen bg-blush flex flex-col">
       {/* Standalone Admin Top Navigation Bar */}
-      <header className="sticky top-0 z-40 bg-[#FFF8EE]/95 backdrop-blur-md border-b border-[#F3EAE3] px-4 sm:px-6 py-3 shadow-xs">
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-line px-4 sm:px-6 py-3">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           {/* Left: Branding */}
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#5C2D14] to-[#3B1C0D] text-amber-300 border border-amber-500/30 flex items-center justify-center shadow-md shadow-[#5C2D14]/20 font-serif font-black">
+            <div className="w-9 h-9 rounded-xl bg-berry text-white flex items-center justify-center shadow-md font-serif">
               CC
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-serif font-black text-lg text-[#1A0A04]">
+                <span className="font-serif text-lg text-ink">
                   CakeCampus Admin
                 </span>
-                <span className="text-[10px] bg-[#5C2D14]/10 text-[#3B1C0D] font-bold px-2 py-0.5 rounded-full border border-[#5C2D14]/25">
+                <span className="text-xs bg-berry/10 text-berry-deep font-bold px-2 py-0.5 rounded-full border border-line">
                   Operations
                 </span>
               </div>
-              <p className="text-[11px] text-[#7C5542]">
+              <p className="text-xs text-muted">
                 Logged in as <strong>{adminUser.name}</strong> ({adminUser.email})
               </p>
             </div>
@@ -869,11 +904,11 @@ export const AdminScreen: React.FC = () => {
           {/* Center / Right: Tab Navigation & Actions */}
           <div className="flex flex-wrap items-center gap-2">
             {/* Tabs */}
-            <div className="bg-[#F5EDE4] p-1 rounded-xl flex items-center gap-1 text-xs font-bold border border-[#5C2D14]/20">
+            <div className="bg-blush p-1 rounded-xl flex flex-wrap items-center gap-1 text-sm font-bold border border-line">
               <button
                 onClick={() => setActiveTab('orders')}
                 className={`px-3.5 py-1.5 rounded-lg transition-all cursor-pointer ${
-                  activeTab === 'orders' ? 'bg-[#FFF8EE] text-[#5C2D14] shadow-xs' : 'text-[#7C5542] hover:text-[#1A0A04]'
+                  activeTab === 'orders' ? 'bg-white text-berry' : 'text-muted hover:text-ink'
                 }`}
               >
                 Orders ({orders.length})
@@ -881,7 +916,7 @@ export const AdminScreen: React.FC = () => {
               <button
                 onClick={() => setActiveTab('cakes')}
                 className={`px-3.5 py-1.5 rounded-lg transition-all cursor-pointer ${
-                  activeTab === 'cakes' ? 'bg-[#FFF8EE] text-[#5C2D14] shadow-xs' : 'text-[#7C5542] hover:text-[#1A0A04]'
+                  activeTab === 'cakes' ? 'bg-white text-berry' : 'text-muted hover:text-ink'
                 }`}
               >
                 Bakery Catalog ({cakes.length})
@@ -889,7 +924,7 @@ export const AdminScreen: React.FC = () => {
               <button
                 onClick={() => setActiveTab('colleges')}
                 className={`px-3.5 py-1.5 rounded-lg transition-all cursor-pointer ${
-                  activeTab === 'colleges' ? 'bg-[#FFF8EE] text-[#5C2D14] shadow-xs' : 'text-[#7C5542] hover:text-[#1A0A04]'
+                  activeTab === 'colleges' ? 'bg-white text-berry' : 'text-muted hover:text-ink'
                 }`}
               >
                 Campuses ({colleges.length})
@@ -897,10 +932,10 @@ export const AdminScreen: React.FC = () => {
               <button
                 onClick={() => setActiveTab('payments')}
                 className={`px-3.5 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1 ${
-                  activeTab === 'payments' ? 'bg-[#FFF8EE] text-[#5C2D14] shadow-xs' : 'text-[#7C5542] hover:text-[#1A0A04]'
+                  activeTab === 'payments' ? 'bg-white text-berry' : 'text-muted hover:text-ink'
                 }`}
               >
-                <QrCode className="w-3.5 h-3.5 text-[#5C2D14]" />
+                <QrCode className="w-3.5 h-3.5 text-berry" />
                 <span>Payments & QR</span>
               </button>
             </div>
@@ -908,11 +943,11 @@ export const AdminScreen: React.FC = () => {
             {/* Link to Customer Store */}
             <button
               onClick={() => setCurrentScreen('home')}
-              className="px-3.5 py-1.5 rounded-xl bg-[#FFF8EE] hover:bg-zinc-50 border border-[#5C2D14]/20 text-xs font-semibold text-[#7C5542] flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+              className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-blush border border-line text-xs font-semibold text-muted flex items-center gap-1.5 transition-colors cursor-pointer"
               title="Open Customer Store"
             >
-              <Store className="w-3.5 h-3.5 text-[#5C2D14]" />
-              <span>Customer Store ↗</span>
+              <Store className="w-3.5 h-3.5 text-berry" />
+              <span>Customer Store</span>
             </button>
 
             {/* Refresh button */}
@@ -922,7 +957,7 @@ export const AdminScreen: React.FC = () => {
                 fetchCakes(true);
               }}
               disabled={isLoadingOrders}
-              className="p-2 rounded-xl bg-[#FFF8EE] border border-[#5C2D14]/20 text-[#7C5542] hover:bg-zinc-50 shadow-2xs cursor-pointer transition-colors"
+              className="p-2 rounded-xl bg-white border border-line text-muted hover:bg-blush cursor-pointer transition-colors"
               title="Refresh Data"
             >
               <RefreshCw className={`w-4 h-4 ${isLoadingOrders ? 'animate-spin' : ''}`} />
@@ -931,7 +966,7 @@ export const AdminScreen: React.FC = () => {
             {/* Logout button */}
             <button
               onClick={logoutAdmin}
-              className="px-3.5 py-1.5 rounded-xl bg-[#5C2D14]/10 text-[#3B1C0D] hover:bg-[#5C2D14]/15 border border-[#5C2D14]/25 text-xs font-semibold flex items-center gap-1 shadow-2xs transition-colors cursor-pointer"
+              className="px-3.5 py-1.5 rounded-xl bg-berry/10 text-berry-deep hover:bg-berry/15 border border-line text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Logout</span>
@@ -944,7 +979,7 @@ export const AdminScreen: React.FC = () => {
       <main className="max-w-7xl mx-auto w-full px-4 sm:px-6 py-6 pb-32 flex-1 space-y-6">
 
       {statusNotification && (
-        <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center gap-2 shadow-sm animate-fade-in">
+        <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center gap-2 animate-fade-in">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
           <span>{statusNotification}</span>
         </div>
@@ -957,14 +992,14 @@ export const AdminScreen: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {/* Search */}
             <div className="relative">
-              <Search className="w-4 h-4 text-[#7C5542]/70 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 placeholder="Search Order ID, student, roll number..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 maxLength={200}
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#FFF8EE] border border-[#5C2D14]/20 focus:border-[#5C2D14] focus:outline-hidden text-xs text-[#1A0A04] shadow-2xs"
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-line focus:border-berry focus:outline-hidden text-xs text-ink"
               />
             </div>
 
@@ -972,7 +1007,7 @@ export const AdminScreen: React.FC = () => {
             <select
               value={filterStatus}
               onChange={(e) => setFilterStatus(e.target.value)}
-              className="px-3.5 py-2.5 rounded-xl bg-[#FFF8EE] border border-[#5C2D14]/20 focus:border-[#5C2D14] focus:outline-hidden text-xs font-bold text-[#7C5542] shadow-2xs"
+              className="px-3.5 py-2.5 rounded-xl bg-white border border-line focus:border-berry focus:outline-hidden text-xs font-bold text-muted"
             >
               <option value="ALL">All Statuses ({orders.length})</option>
               {ALL_STATUSES.map(s => (
@@ -986,12 +1021,12 @@ export const AdminScreen: React.FC = () => {
                 type="date"
                 value={filterDate}
                 onChange={(e) => setFilterDate(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFF8EE] border border-[#5C2D14]/20 focus:border-[#5C2D14] focus:outline-hidden text-xs font-bold text-[#7C5542] shadow-2xs"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-line focus:border-berry focus:outline-hidden text-xs font-bold text-muted"
               />
               {filterDate && (
                 <button
                   onClick={() => setFilterDate('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-[#5C2D14] font-bold hover:underline"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-berry font-bold hover:underline"
                 >
                   Clear Date
                 </button>
@@ -1004,7 +1039,7 @@ export const AdminScreen: React.FC = () => {
               <button
                 onClick={handleDeleteSelectedOrders}
                 disabled={isDeletingOrders}
-                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold shadow-sm transition-colors"
+                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold transition-colors"
               >
                 {isDeletingOrders ? 'Deleting...' : `Delete Selected (${selectedOrderIds.length})`}
               </button>
@@ -1012,10 +1047,10 @@ export const AdminScreen: React.FC = () => {
           )}
 
           {/* Orders Table */}
-          <div className="bg-[#FFF8EE] rounded-3xl border border-[#F3EAE3] shadow-xs overflow-hidden">
+          <div className="bg-white rounded-2xl border border-line overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
-                <thead className="bg-[#F5EDE4] border-b border-[#5C2D14]/20 text-[#7C5542] font-bold">
+                <thead className="bg-blush border-b border-line text-muted font-bold">
                   <tr>
                     <th className="p-3.5 pl-5">
                       <input
@@ -1041,10 +1076,10 @@ export const AdminScreen: React.FC = () => {
                     <th className="p-3.5 pr-5">Notion Mirror</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-100">
+                <tbody className="divide-y divide-blush">
                   {filteredOrders.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="p-12 text-center text-[#7C5542]/70">
+                      <td colSpan={9} className="p-12 text-center text-muted">
                         No orders matching the current filter.
                       </td>
                     </tr>
@@ -1058,7 +1093,7 @@ export const AdminScreen: React.FC = () => {
                       const isCompletedOrVerified = order.status === 'COMPLETED' || order.status === 'PAID_VERIFIED';
 
                       return (
-                        <tr key={order.orderId} className="hover:bg-zinc-50/70 transition-colors">
+                        <tr key={order.orderId} className="hover:bg-blush/70 transition-colors">
                           <td className="p-3.5 pl-5">
                             <input
                               type="checkbox"
@@ -1073,19 +1108,19 @@ export const AdminScreen: React.FC = () => {
                               className="cursor-pointer"
                             />
                           </td>
-                          <td className="p-3.5 font-mono font-bold text-[#5C2D14]">
+                          <td className="p-3.5 font-mono font-bold text-berry">
                             {order.orderId}
                           </td>
                           <td className="p-3.5">
-                            <div className="font-bold text-[#1A0A04]">{order.customer.name}</div>
-                            <div className="text-[11px] text-[#7C5542] font-mono">{order.customer.rollNumber} • {order.customer.phone}</div>
+                            <div className="font-bold text-ink">{order.customer.name}</div>
+                            <div className="text-xs text-muted font-mono">{order.customer.rollNumber} • {order.customer.phone}</div>
                           </td>
                           <td className="p-3.5 whitespace-nowrap">
-                            <div className="font-semibold text-[#1A0A04]">{pickupDateStr}</div>
-                            <div className="text-[10px] text-[#7C5542]/70">{order.pickupPoint || 'CakeCampus Point'}</div>
+                            <div className="font-semibold text-ink">{pickupDateStr}</div>
+                            <div className="text-xs text-muted">{order.pickupPoint || 'CakeCampus Point'}</div>
                           </td>
                           <td className="p-3.5 max-w-xs">
-                            <div className="text-[#1A0A04] font-medium space-y-1">
+                            <div className="text-ink font-medium space-y-1">
                               {order.items.map((i, idx) => (
                                 <div key={idx}>
                                   {i.qty}x {i.cakeNameSnapshot} ({i.weightKey}, {i.flavourKey})
@@ -1093,25 +1128,25 @@ export const AdminScreen: React.FC = () => {
                               ))}
                             </div>
                             {order.cakeMessage && (
-                              <div className="text-[10px] text-[#5C2D14] mt-1">
+                              <div className="text-xs text-berry mt-1">
                                 Msg: "{order.cakeMessage}"
                               </div>
                             )}
                           </td>
                           <td className="p-3.5">
-                            <div className="font-bold text-[#1A0A04]">₹{order.totalAmount}</div>
-                            <div className="text-[10px] text-[#7C5542]/70 mt-1">
+                            <div className="font-bold text-ink">₹{order.totalAmount}</div>
+                            <div className="text-xs text-muted mt-1">
                               {order.payment?.utr ? (
                                 <div className="text-blue-600 font-bold">UTR: {order.payment.utr}</div>
                               ) : (
-                                <div className="text-[#7C5542] uppercase">{order.payment?.method || 'N/A'}</div>
+                                <div className="text-muted uppercase">{order.payment?.method || 'N/A'}</div>
                               )}
                               {order.payment?.verificationStatus && (
-                                <div className="text-[#7C5542] mt-0.5">Status: {order.payment.verificationStatus}</div>
+                                <div className="text-muted mt-0.5">Status: {order.payment.verificationStatus}</div>
                               )}
                               {order.payment?.screenshotUrl && (
                                 <a href={order.payment.screenshotUrl} target="_blank" rel="noopener noreferrer">
-                                  <img src={order.payment.screenshotUrl} alt="Payment" className="w-10 h-10 object-cover mt-1 rounded border border-[#5C2D14]/20" />
+                                  <img src={order.payment.screenshotUrl} alt="Payment" className="w-10 h-10 object-cover mt-1 rounded border border-line" />
                                 </a>
                               )}
                             </div>
@@ -1153,7 +1188,7 @@ export const AdminScreen: React.FC = () => {
                               <button
                                 onClick={() => handleSendConfirmationEmail(order.orderId, order.customer.email)}
                                 disabled={sendingEmailOrderId === order.orderId}
-                                className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-[11px] shadow-xs flex items-center gap-1.5 cursor-pointer transition-all whitespace-nowrap"
+                                className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-all whitespace-nowrap"
                                 title={`Send full order details email to ${order.customer.email}`}
                               >
                                 {sendingEmailOrderId === order.orderId ? (
@@ -1164,7 +1199,7 @@ export const AdminScreen: React.FC = () => {
                                 ) : sentEmailOrdersMap[order.orderId] ? (
                                   <>
                                     <CheckCircle2 className="w-3 h-3 text-emerald-200" />
-                                    <span>Sent ✓</span>
+                                    <span>Sent</span>
                                   </>
                                 ) : (
                                   <>
@@ -1174,7 +1209,7 @@ export const AdminScreen: React.FC = () => {
                                 )}
                               </button>
                             ) : (
-                              <span className="text-[11px] text-[#7C5542]/70 flex items-center gap-1 font-medium">
+                              <span className="text-xs text-muted flex items-center gap-1 font-medium">
                                 <Clock className="w-3 h-3" />
                                 <span>Verify First</span>
                               </span>
@@ -1186,13 +1221,13 @@ export const AdminScreen: React.FC = () => {
                                 href={order.notion.pageUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-[11px] text-[#5C2D14] hover:underline font-semibold"
+                                className="inline-flex items-center gap-1 text-xs text-berry hover:underline font-semibold"
                               >
                                 <span>Notion</span>
                                 <ExternalLink className="w-3 h-3" />
                               </a>
                             ) : (
-                              <span className="text-[10px] text-[#7C5542]/70">Synced</span>
+                              <span className="text-xs text-muted">Synced</span>
                             )}
                           </td>
                         </tr>
@@ -1205,22 +1240,22 @@ export const AdminScreen: React.FC = () => {
           </div>
 
           {/* Delivery Settings Section */}
-          <div className="bg-[#FFF8EE] p-5 rounded-3xl border border-[#F3EAE3] shadow-xs mt-6">
-            <h3 className="text-sm font-bold text-[#1A0A04] mb-3">Settings</h3>
+          <div className="bg-white p-5 rounded-2xl border border-line mt-6">
+            <h3 className="text-sm font-bold text-ink mb-3">Settings</h3>
             <div className="flex flex-col sm:flex-row items-center gap-3">
-              <label className="text-xs font-semibold text-[#7C5542]">Delivery Charge (₹)</label>
+              <label className="text-xs font-semibold text-muted">Delivery Charge (₹)</label>
               <input
                 type="number"
                 value={deliveryCharge}
                 onChange={(e) => setDeliveryCharge(Number(e.target.value))}
                 min={0}
                 max={100000}
-                className="w-full sm:w-32 px-3 py-2 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 text-xs font-bold"
+                className="w-full sm:w-32 px-3 py-2 rounded-xl bg-blush border border-line text-xs font-bold"
               />
               <button
                 onClick={handleUpdateDeliveryCharge}
                 disabled={isUpdatingSettings}
-                className="w-full sm:w-auto px-4 py-2 bg-[#5C2D14] hover:bg-[#3B1C0D] disabled:bg-[#5C2D14]/60 text-white rounded-xl text-xs font-bold shadow-md shadow-[#5C2D14]/20 cursor-pointer"
+                className="w-full sm:w-auto px-4 py-2 bg-berry hover:bg-berry-deep disabled:bg-berry/60 text-white rounded-xl text-xs font-bold shadow-md cursor-pointer"
               >
                 {isUpdatingSettings ? 'Updating...' : 'Update'}
               </button>
@@ -1232,14 +1267,14 @@ export const AdminScreen: React.FC = () => {
         <div className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h2 className="text-lg font-bold text-[#1A0A04]">Bakery Catalog & Pricing Management</h2>
-              <p className="text-xs text-[#7C5542]">Full manual control over cakes & biscuits, images, names, pricing tiers, and descriptions</p>
+              <h2 className="text-lg font-bold text-ink">Bakery Catalog & Pricing Management</h2>
+              <p className="text-xs text-muted">Full manual control over cakes & biscuits, images, names, pricing tiers, and descriptions</p>
             </div>
 
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setIsAddCakeOpen(true)}
-                className="px-4 py-2 rounded-xl bg-[#5C2D14] hover:bg-[#3B1C0D] text-white font-bold text-xs shadow-md shadow-[#5C2D14]/20 flex items-center gap-1.5 cursor-pointer transition-all"
+                className="px-4 py-2 rounded-xl bg-berry hover:bg-berry-deep text-white font-bold text-xs shadow-md flex items-center gap-1.5 cursor-pointer transition-all"
               >
                 <Plus className="w-4 h-4" />
                 <span>Add New Item</span>
@@ -1248,13 +1283,13 @@ export const AdminScreen: React.FC = () => {
           </div>
 
           {/* Filters & Search Row */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-[#FFF8EE] p-3 rounded-2xl border border-[#F3EAE3]">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-line">
             {/* Section filter pills */}
-            <div className="bg-zinc-100 p-1 rounded-xl flex items-center gap-1 text-xs font-bold w-full sm:w-auto">
+            <div className="bg-blush p-1 rounded-xl flex items-center gap-1 text-xs font-bold w-full sm:w-auto">
               <button
                 onClick={() => setCatalogFilter('all')}
                 className={`flex-1 sm:flex-none px-3 py-1.5 rounded-lg transition-all ${
-                  catalogFilter === 'all' ? 'bg-[#FFF8EE] text-[#5C2D14] shadow-xs' : 'text-[#7C5542] hover:text-[#1A0A04]'
+                  catalogFilter === 'all' ? 'bg-white text-berry' : 'text-muted hover:text-ink'
                 }`}
               >
                 All Items ({cakes.length})
@@ -1262,7 +1297,7 @@ export const AdminScreen: React.FC = () => {
               <button
                 onClick={() => setCatalogFilter('cake')}
                 className={`flex-1 sm:flex-none px-3 py-1.5 rounded-lg transition-all flex items-center justify-center gap-1 ${
-                  catalogFilter === 'cake' ? 'bg-[#FFF8EE] text-[#5C2D14] shadow-xs' : 'text-[#7C5542] hover:text-[#1A0A04]'
+                  catalogFilter === 'cake' ? 'bg-white text-berry' : 'text-muted hover:text-ink'
                 }`}
               >
                 <Cake className="w-3.5 h-3.5" />
@@ -1271,7 +1306,7 @@ export const AdminScreen: React.FC = () => {
               <button
                 onClick={() => setCatalogFilter('biscuit')}
                 className={`flex-1 sm:flex-none px-3 py-1.5 rounded-lg transition-all flex items-center justify-center gap-1 ${
-                  catalogFilter === 'biscuit' ? 'bg-[#FFF8EE] text-[#5C2D14] shadow-xs' : 'text-[#7C5542] hover:text-[#1A0A04]'
+                  catalogFilter === 'biscuit' ? 'bg-white text-berry' : 'text-muted hover:text-ink'
                 }`}
               >
                 <Cookie className="w-3.5 h-3.5" />
@@ -1281,30 +1316,30 @@ export const AdminScreen: React.FC = () => {
 
             {/* Live Search */}
             <div className="relative w-full sm:w-64">
-              <Search className="w-3.5 h-3.5 text-[#7C5542]/70 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 placeholder="Search items by name..."
                 value={catalogSearch}
                 onChange={(e) => setCatalogSearch(e.target.value)}
                 maxLength={200}
-                className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 text-xs focus:outline-hidden focus:border-[#5C2D14]"
+                className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-blush border border-line text-xs focus:outline-hidden focus:border-berry"
               />
             </div>
           </div>
 
           {/* Quick Add Item Modal */}
           {isAddCakeOpen && (
-            <form onSubmit={handleCreateCake} className="bg-[#FFF8EE] p-6 rounded-3xl border-2 border-[#5C2D14]/30 shadow-xl space-y-4 animate-fade-in">
-              <div className="flex items-center justify-between border-b border-[#5C2D14]/15 pb-3">
+            <form onSubmit={handleCreateCake} className="bg-white p-6 rounded-2xl border-2 border-berry/30 shadow-xl space-y-4 animate-fade-in">
+              <div className="flex items-center justify-between border-b border-line pb-3">
                 <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-[#5C2D14]" />
-                  <h3 className="text-sm font-black text-[#1A0A04]">Add New Item to Bakery Menu</h3>
+                  <span className="w-2 h-2 rounded-full bg-berry" />
+                  <h3 className="text-sm font-semibold text-ink">Add New Item to Bakery Menu</h3>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsAddCakeOpen(false)}
-                  className="w-7 h-7 rounded-full bg-zinc-100 hover:bg-zinc-200 flex items-center justify-center text-[#7C5542] cursor-pointer"
+                  className="w-7 h-7 rounded-full bg-blush hover:bg-blush flex items-center justify-center text-muted cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1312,7 +1347,7 @@ export const AdminScreen: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
                 <div>
-                  <label className="text-xs font-semibold text-[#7C5542]">Item Type</label>
+                  <label className="text-xs font-semibold text-muted">Item Type</label>
                   <select
                     value={newCakeItemType}
                     onChange={(e) => {
@@ -1320,25 +1355,25 @@ export const AdminScreen: React.FC = () => {
                       setNewCakeItemType(type);
                       setNewCakeCategory(type === 'cake' ? 'Fruit Pastries' : 'Butter'); // each type has its own categories
                     }}
-                    className="w-full px-3 py-2 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 text-xs font-bold"
+                    className="w-full px-3 py-2 rounded-xl bg-blush border border-line text-xs font-bold"
                   >
-                    <option value="cake">🎂 Cake</option>
-                    <option value="biscuit">🍪 Biscuit / Cookie</option>
+                    <option value="cake">Cake</option>
+                    <option value="biscuit">Biscuit / Cookie</option>
                   </select>
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-[#7C5542]">Dietary</label>
+                  <label className="text-xs font-semibold text-muted">Dietary</label>
                   <select
                     value={newCakeDietary}
                     onChange={(e) => setNewCakeDietary(e.target.value as 'eggless' | 'egg')}
-                    className="w-full px-3 py-2 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 text-xs font-bold"
+                    className="w-full px-3 py-2 rounded-xl bg-blush border border-line text-xs font-bold"
                   >
-                    <option value="eggless">🌱 100% Eggless</option>
-                    <option value="egg">🥚 Contains Egg</option>
+                    <option value="eggless">Eggless</option>
+                    <option value="egg">Contains Egg</option>
                   </select>
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-[#7C5542]">Item Name</label>
+                  <label className="text-xs font-semibold text-muted">Item Name</label>
                   <input
                     type="text"
                     placeholder={newCakeItemType === 'cake' ? 'e.g. Belgian Truffle Noir' : 'e.g. Butter Shortbread'}
@@ -1347,11 +1382,11 @@ export const AdminScreen: React.FC = () => {
                     required
                     maxLength={100}
                     onInput={(e: React.FormEvent<HTMLInputElement>) => { e.currentTarget.value = e.currentTarget.value.replace(/[<>{}]/g, ''); }}
-                    className="w-full px-3 py-2 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 text-xs"
+                    className="w-full px-3 py-2 rounded-xl bg-blush border border-line text-xs"
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-[#7C5542]">Base Price (1kg)</label>
+                  <label className="text-xs font-semibold text-muted">Base Price (1kg)</label>
                   <input
                     type="number"
                     value={newCakeBasePrice}
@@ -1359,15 +1394,15 @@ export const AdminScreen: React.FC = () => {
                     required
                     min={0}
                     max={100000}
-                    className="w-full px-3 py-2 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 text-xs"
+                    className="w-full px-3 py-2 rounded-xl bg-blush border border-line text-xs"
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-[#7C5542]">Category</label>
+                  <label className="text-xs font-semibold text-muted">Category</label>
                   <select
                     value={newCakeCategory}
                     onChange={(e) => setNewCakeCategory(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 text-xs font-bold"
+                    className="w-full px-3 py-2 rounded-xl bg-blush border border-line text-xs font-bold"
                   >
                     {newCakeItemType === 'cake' ? (
                       <>
@@ -1391,26 +1426,26 @@ export const AdminScreen: React.FC = () => {
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-[#7C5542]">Description</label>
+                <label className="text-xs font-semibold text-muted">Description</label>
                 <textarea
                   rows={2}
                   placeholder={newCakeItemType === 'cake' ? 'Rich sponge with luscious layers...' : 'Crispy golden baked cookies with pure butter...'}
                   value={newCakeDescription}
                   onChange={(e) => setNewCakeDescription(e.target.value)}
                   maxLength={500}
-                  className="w-full px-3 py-2 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 text-xs"
+                  className="w-full px-3 py-2 rounded-xl bg-blush border border-line text-xs"
                 />
               </div>
 
               {/* Photos & Device Upload for Add Item */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-[#7C5542]">Item Photos</label>
+                  <label className="text-xs font-semibold text-muted">Item Photos</label>
                   <button
                     type="button"
                     onClick={() => addFileInputRef.current?.click()}
                     disabled={isUploadingImage}
-                    className="px-3 py-1.5 rounded-xl bg-[#5C2D14]/10 hover:bg-[#5C2D14]/15 text-[#3B1C0D] text-xs font-bold flex items-center gap-1.5 cursor-pointer border border-[#5C2D14]/25"
+                    className="px-3 py-1.5 rounded-xl bg-berry/10 hover:bg-berry/15 text-berry-deep text-xs font-bold flex items-center gap-1.5 cursor-pointer border border-line"
                   >
                     {isUploadingImage ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
                     <span>Upload from Device</span>
@@ -1418,9 +1453,9 @@ export const AdminScreen: React.FC = () => {
                   <input
                     type="file"
                     ref={addFileInputRef}
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp"
                     multiple
-                    onChange={(e) => handleDeviceUpload(e.target.files, false)}
+                    onChange={(e) => handleDeviceUpload(e.target, false)}
                     className="hidden"
                   />
                 </div>
@@ -1428,12 +1463,12 @@ export const AdminScreen: React.FC = () => {
                 {newCakeImages.length > 0 && (
                   <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
                     {newCakeImages.map((img, idx) => (
-                      <div key={idx} className="relative aspect-square rounded-xl overflow-hidden bg-zinc-100 border border-[#5C2D14]/20 group">
+                      <div key={idx} className="relative aspect-square rounded-xl overflow-hidden bg-blush border border-line group">
                         <img src={img} alt="" className="w-full h-full object-cover" />
                         <button
                           type="button"
                           onClick={() => setNewCakeImages(newCakeImages.filter((_, i) => i !== idx))}
-                          className="absolute top-1 right-1 w-5 h-5 rounded-full bg-[#5C2D14] text-[#1A0A04] flex items-center justify-center cursor-pointer shadow-xs"
+                          className="absolute top-1 right-1 w-5 h-5 rounded-full bg-berry text-white flex items-center justify-center cursor-pointer"
                         >
                           <X className="w-3 h-3" />
                         </button>
@@ -1443,17 +1478,17 @@ export const AdminScreen: React.FC = () => {
                 )}
               </div>
 
-              <div className="flex justify-end gap-2 pt-2 border-t border-[#5C2D14]/15">
+              <div className="flex justify-end gap-2 pt-2 border-t border-line">
                 <button
                   type="button"
                   onClick={() => setIsAddCakeOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-[#5C2D14]/20 text-xs font-semibold text-[#7C5542] hover:bg-zinc-50 cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-line text-xs font-semibold text-muted hover:bg-blush cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-[#5C2D14] hover:bg-[#3B1C0D] text-white text-xs font-bold shadow-md shadow-[#5C2D14]/30 cursor-pointer"
+                  className="px-5 py-2 rounded-xl bg-berry hover:bg-berry-deep text-white text-xs font-bold shadow-md cursor-pointer"
                 >
                   Save New Item
                 </button>
@@ -1464,26 +1499,26 @@ export const AdminScreen: React.FC = () => {
           {/* FULL MANUAL ITEM EDITOR MODAL */}
           {editingCake && (
             <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-              <div className="bg-[#FFF8EE] rounded-3xl border border-[#5C2D14]/25 shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden animate-fade-in">
+              <div className="bg-white rounded-2xl border border-line shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden animate-fade-in">
                 {/* Modal Header */}
-                <div className="p-4 sm:p-5 border-b border-[#F3EAE3] flex items-center justify-between bg-[#F5EDE4]">
+                <div className="p-4 sm:p-5 border-b border-line flex items-center justify-between bg-blush">
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md ${
-                        editingCake.itemType === 'biscuit' ? 'bg-amber-100 text-amber-900' : 'bg-[#5C2D14]/15 text-[#1A0A04]'
+                      <span className={`text-xs font-semibold px-2 py-0.5 rounded-md ${
+                        editingCake.itemType === 'biscuit' ? 'bg-amber-100 text-amber-900' : 'bg-berry/15 text-ink'
                       }`}>
-                        {editingCake.itemType === 'biscuit' ? '🍪 BISCUIT ITEM' : '🎂 CAKE ITEM'}
+                        {editingCake.itemType === 'biscuit' ? 'BISCUIT ITEM' : 'CAKE ITEM'}
                       </span>
-                      <span className="text-xs text-[#7C5542] font-mono">ID: {editingCake.id || editingCake._id}</span>
+                      <span className="text-xs text-muted font-mono">ID: {editingCake.id || editingCake._id}</span>
                     </div>
-                    <h2 className="text-lg font-black text-[#1A0A04] font-serif mt-0.5">
+                    <h2 className="text-lg font-semibold text-ink font-serif mt-0.5">
                       Edit Item: {editingCake.name}
                     </h2>
                   </div>
 
                   <button
                     onClick={() => setEditingCake(null)}
-                    className="w-8 h-8 rounded-full bg-[#FFF8EE] border border-[#5C2D14]/20 hover:bg-zinc-100 flex items-center justify-center text-[#7C5542] cursor-pointer"
+                    className="w-8 h-8 rounded-full bg-white border border-line hover:bg-blush flex items-center justify-center text-muted cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -1501,12 +1536,12 @@ export const AdminScreen: React.FC = () => {
 
                   {/* 1. General Info */}
                   <div className="space-y-3">
-                    <h3 className="text-xs font-bold text-[#1A0A04] uppercase tracking-wide border-b border-[#5C2D14]/15 pb-1">
+                    <h3 className="text-xs font-bold text-ink border-b border-line pb-1">
                       1. General Details
                     </h3>
                     <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                       <div>
-                        <label className="text-xs font-semibold text-[#7C5542]">Item Name</label>
+                        <label className="text-xs font-semibold text-muted">Item Name</label>
                         <input
                           type="text"
                           value={editingCake.name}
@@ -1514,70 +1549,70 @@ export const AdminScreen: React.FC = () => {
                           required
                           maxLength={100}
                           onInput={(e: React.FormEvent<HTMLInputElement>) => { e.currentTarget.value = e.currentTarget.value.replace(/[<>{}]/g, ''); }}
-                          className="w-full px-3 py-2 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 text-xs font-bold"
+                          className="w-full px-3 py-2 rounded-xl bg-blush border border-line text-xs font-bold"
                         />
                       </div>
                       <div>
-                        <label className="text-xs font-semibold text-[#7C5542]">Item Type</label>
+                        <label className="text-xs font-semibold text-muted">Item Type</label>
                         <select
                           value={editingCake.itemType || 'cake'}
                           onChange={(e) => setEditingCake({ ...editingCake, itemType: e.target.value as 'cake' | 'biscuit' })}
-                          className="w-full px-3 py-2 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 text-xs font-bold"
+                          className="w-full px-3 py-2 rounded-xl bg-blush border border-line text-xs font-bold"
                         >
-                          <option value="cake">🎂 Cake</option>
-                          <option value="biscuit">🍪 Biscuit / Cookie</option>
+                          <option value="cake">Cake</option>
+                          <option value="biscuit">Biscuit / Cookie</option>
                         </select>
                       </div>
                       <div>
-                        <label className="text-xs font-semibold text-[#7C5542]">Dietary</label>
+                        <label className="text-xs font-semibold text-muted">Dietary</label>
                         <select
                           value={editingCake.dietary || 'eggless'}
                           onChange={(e) => setEditingCake({ ...editingCake, dietary: e.target.value as 'eggless' | 'egg' })}
-                          className="w-full px-3 py-2 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 text-xs font-bold"
+                          className="w-full px-3 py-2 rounded-xl bg-blush border border-line text-xs font-bold"
                         >
-                          <option value="eggless">🌱 100% Eggless</option>
-                          <option value="egg">🥚 Contains Egg</option>
+                          <option value="eggless">Eggless</option>
+                          <option value="egg">Contains Egg</option>
                         </select>
                       </div>
                       <div>
-                        <label className="text-xs font-semibold text-[#7C5542]">Category</label>
+                        <label className="text-xs font-semibold text-muted">Category</label>
                         <input
                           type="text"
                           value={editingCake.category || ''}
                           onChange={(e) => setEditingCake({ ...editingCake, category: e.target.value })}
                           placeholder="e.g. Fruit Pastries, Chocolate"
                           maxLength={50}
-                          className="w-full px-3 py-2 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 text-xs"
+                          className="w-full px-3 py-2 rounded-xl bg-blush border border-line text-xs"
                         />
                       </div>
                     </div>
 
                     <div>
-                      <label className="text-xs font-semibold text-[#7C5542]">Description</label>
+                      <label className="text-xs font-semibold text-muted">Description</label>
                       <textarea
                         rows={3}
                         value={editingCake.description}
                         onChange={(e) => setEditingCake({ ...editingCake, description: e.target.value })}
                         maxLength={500}
-                        className="w-full px-3 py-2 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 text-xs"
+                        className="w-full px-3 py-2 rounded-xl bg-blush border border-line text-xs"
                       />
                     </div>
                   </div>
 
                   {/* 2. Images List & Device Uploader */}
                   <div className="space-y-3">
-                    <div className="flex items-center justify-between border-b border-[#5C2D14]/15 pb-1">
+                    <div className="flex items-center justify-between border-b border-line pb-1">
                       <div>
-                        <h3 className="text-xs font-bold text-[#1A0A04] uppercase tracking-wide">
+                        <h3 className="text-xs font-bold text-ink">
                           2. Photos & Device Upload
                         </h3>
-                        <p className="text-[11px] text-[#7C5542]/70">Upload photos directly from your phone/computer or paste web URLs</p>
+                        <p className="text-xs text-muted">The first photo is the one customers see on the menu. Press Save & Sync Changes when you're done.</p>
                       </div>
                       <button
                         type="button"
                         onClick={() => editFileInputRef.current?.click()}
                         disabled={isUploadingImage}
-                        className="px-3.5 py-1.5 rounded-xl bg-[#5C2D14] hover:bg-[#3B1C0D] disabled:bg-[#5C2D14]/50 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm transition-all"
+                        className="px-3.5 py-1.5 rounded-xl bg-berry hover:bg-berry-deep disabled:bg-berry/50 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all"
                       >
                         {isUploadingImage ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
                         <span>Upload from Device</span>
@@ -1585,9 +1620,9 @@ export const AdminScreen: React.FC = () => {
                       <input
                         type="file"
                         ref={editFileInputRef}
-                        accept="image/*"
+                        accept="image/jpeg,image/png,image/webp"
                         multiple
-                        onChange={(e) => handleDeviceUpload(e.target.files, true)}
+                        onChange={(e) => handleDeviceUpload(e.target, true)}
                         className="hidden"
                       />
                     </div>
@@ -1595,12 +1630,12 @@ export const AdminScreen: React.FC = () => {
                     {/* Image previews */}
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                       {editingCake.images.map((imgUrl, idx) => (
-                        <div key={idx} className="relative aspect-4/3 rounded-xl overflow-hidden bg-zinc-100 border border-[#5C2D14]/20 group shadow-xs">
+                        <div key={idx} className="relative aspect-4/3 rounded-xl overflow-hidden bg-blush border border-line group">
                           <img src={imgUrl} alt="" className="w-full h-full object-cover" />
                           
                           {/* Primary Cover Badge */}
                           {idx === 0 ? (
-                            <span className="absolute top-1.5 left-1.5 text-[9px] bg-[#5C2D14] text-[#1A0A04] font-extrabold px-1.5 py-0.5 rounded shadow-xs">
+                            <span className="absolute top-1.5 left-1.5 text-xs bg-berry text-white font-semibold px-1.5 py-0.5 rounded">
                               Cover Photo
                             </span>
                           ) : (
@@ -1610,7 +1645,7 @@ export const AdminScreen: React.FC = () => {
                                 const newImages = [imgUrl, ...editingCake.images.filter((_, i) => i !== idx)];
                                 setEditingCake({ ...editingCake, images: newImages });
                               }}
-                              className="absolute top-1.5 left-1.5 text-[9px] bg-black/70 hover:bg-[#5C2D14] text-[#1A0A04] font-bold px-1.5 py-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer flex items-center gap-1"
+                              className="absolute top-1.5 left-1.5 text-xs bg-ink/80 hover:bg-berry text-white font-bold px-1.5 py-0.5 rounded cursor-pointer flex items-center gap-1"
                               title="Make this the primary cover photo"
                             >
                               <ArrowUp className="w-2.5 h-2.5" />
@@ -1627,7 +1662,7 @@ export const AdminScreen: React.FC = () => {
                                 images: updated.length ? updated : ['https://images.unsplash.com/photo-1578985545062-69928b1d9587?auto=format&fit=crop&w=800&q=80'] 
                               });
                             }}
-                            className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-[#5C2D14] text-[#1A0A04] flex items-center justify-center opacity-90 hover:opacity-100 cursor-pointer shadow-xs"
+                            className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-berry text-white flex items-center justify-center opacity-90 hover:opacity-100 cursor-pointer"
                             title="Remove image"
                           >
                             <Trash2 className="w-3 h-3" />
@@ -1643,7 +1678,7 @@ export const AdminScreen: React.FC = () => {
                         placeholder="Or paste an image web URL (https://...)..."
                         value={newImageUrl}
                         onChange={(e) => setNewImageUrl(e.target.value)}
-                        className="flex-1 px-3 py-2 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 text-xs"
+                        className="flex-1 px-3 py-2 rounded-xl bg-blush border border-line text-xs"
                       />
                       <button
                         type="button"
@@ -1656,7 +1691,7 @@ export const AdminScreen: React.FC = () => {
                             setNewImageUrl('');
                           }
                         }}
-                        className="px-3.5 py-2 bg-zinc-800 hover:bg-zinc-900 text-white rounded-xl text-xs font-bold cursor-pointer"
+                        className="px-3.5 py-2 bg-ink hover:bg-ink text-white rounded-xl text-xs font-bold cursor-pointer"
                       >
                         Add URL
                       </button>
@@ -1665,8 +1700,8 @@ export const AdminScreen: React.FC = () => {
 
                   {/* 3. Weight / Pack Tiers & Pricing */}
                   <div className="space-y-3">
-                    <div className="flex items-center justify-between border-b border-[#5C2D14]/15 pb-1">
-                      <h3 className="text-xs font-bold text-[#1A0A04] uppercase tracking-wide">
+                    <div className="flex items-center justify-between border-b border-line pb-1">
+                      <h3 className="text-xs font-bold text-ink">
                         3. Weights / Pack Sizes & Prices (₹)
                       </h3>
                       <button
@@ -1677,7 +1712,7 @@ export const AdminScreen: React.FC = () => {
                             weights: [...editingCake.weights, { key: '500g', price: 300 }]
                           });
                         }}
-                        className="text-xs text-[#5C2D14] hover:text-[#3B1C0D] font-bold flex items-center gap-1 cursor-pointer"
+                        className="text-xs text-berry hover:text-berry-deep font-bold flex items-center gap-1 cursor-pointer"
                       >
                         <PlusCircle className="w-3.5 h-3.5" />
                         <span>Add Size Tier</span>
@@ -1686,7 +1721,7 @@ export const AdminScreen: React.FC = () => {
 
                     <div className="space-y-2">
                       {editingCake.weights.map((w, idx) => (
-                        <div key={idx} className="flex items-center gap-2 bg-[#F5EDE4] p-2.5 rounded-xl border border-[#5C2D14]/20">
+                        <div key={idx} className="flex items-center gap-2 bg-blush p-2.5 rounded-xl border border-line">
                           <input
                             type="text"
                             placeholder="e.g. 0.5kg, 1kg, 250g Pack"
@@ -1698,10 +1733,10 @@ export const AdminScreen: React.FC = () => {
                             }}
                             required
                             maxLength={50}
-                            className="flex-1 px-3 py-1.5 rounded-lg bg-[#FFF8EE] border border-[#5C2D14]/20 text-xs font-bold"
+                            className="flex-1 px-3 py-1.5 rounded-lg bg-white border border-line text-xs font-bold"
                           />
                           <div className="flex items-center gap-1">
-                            <span className="text-xs font-bold text-[#7C5542]">₹</span>
+                            <span className="text-xs font-bold text-muted">₹</span>
                             <input
                               type="number"
                               value={w.price}
@@ -1713,7 +1748,7 @@ export const AdminScreen: React.FC = () => {
                               required
                               min={0}
                               max={100000}
-                              className="w-24 px-3 py-1.5 rounded-lg bg-[#FFF8EE] border border-[#5C2D14]/20 text-xs font-bold"
+                              className="w-24 px-3 py-1.5 rounded-lg bg-white border border-line text-xs font-bold"
                             />
                           </div>
                           {editingCake.weights.length > 1 && (
@@ -1723,7 +1758,7 @@ export const AdminScreen: React.FC = () => {
                                 const updated = editingCake.weights.filter((_, i) => i !== idx);
                                 setEditingCake({ ...editingCake, weights: updated });
                               }}
-                              className="w-7 h-7 rounded-lg text-[#5C2D14] hover:bg-[#5C2D14]/10 flex items-center justify-center cursor-pointer"
+                              className="w-7 h-7 rounded-lg text-berry hover:bg-berry/10 flex items-center justify-center cursor-pointer"
                               title="Delete size"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -1736,8 +1771,8 @@ export const AdminScreen: React.FC = () => {
 
                   {/* 4. Flavours & Extra Charges */}
                   <div className="space-y-3">
-                    <div className="flex items-center justify-between border-b border-[#5C2D14]/15 pb-1">
-                      <h3 className="text-xs font-bold text-[#1A0A04] uppercase tracking-wide">
+                    <div className="flex items-center justify-between border-b border-line pb-1">
+                      <h3 className="text-xs font-bold text-ink">
                         4. Flavours / Varieties
                       </h3>
                       <button
@@ -1748,7 +1783,7 @@ export const AdminScreen: React.FC = () => {
                             flavours: [...editingCake.flavours, { key: 'New Flavour', extra: 0 }]
                           });
                         }}
-                        className="text-xs text-[#5C2D14] hover:text-[#3B1C0D] font-bold flex items-center gap-1 cursor-pointer"
+                        className="text-xs text-berry hover:text-berry-deep font-bold flex items-center gap-1 cursor-pointer"
                       >
                         <PlusCircle className="w-3.5 h-3.5" />
                         <span>Add Flavour</span>
@@ -1757,7 +1792,7 @@ export const AdminScreen: React.FC = () => {
 
                     <div className="space-y-2">
                       {editingCake.flavours.map((f, idx) => (
-                        <div key={idx} className="flex items-center gap-2 bg-[#F5EDE4] p-2.5 rounded-xl border border-[#5C2D14]/20">
+                        <div key={idx} className="flex items-center gap-2 bg-blush p-2.5 rounded-xl border border-line">
                           <input
                             type="text"
                             placeholder="e.g. Chocolate, Vanilla"
@@ -1769,10 +1804,10 @@ export const AdminScreen: React.FC = () => {
                             }}
                             required
                             maxLength={50}
-                            className="flex-1 px-3 py-1.5 rounded-lg bg-[#FFF8EE] border border-[#5C2D14]/20 text-xs font-bold"
+                            className="flex-1 px-3 py-1.5 rounded-lg bg-white border border-line text-xs font-bold"
                           />
                           <div className="flex items-center gap-1">
-                            <span className="text-xs font-medium text-[#7C5542]">+₹</span>
+                            <span className="text-xs font-medium text-muted">+₹</span>
                             <input
                               type="number"
                               value={f.extra}
@@ -1784,7 +1819,7 @@ export const AdminScreen: React.FC = () => {
                               required
                               min={0}
                               max={100000}
-                              className="w-20 px-3 py-1.5 rounded-lg bg-[#FFF8EE] border border-[#5C2D14]/20 text-xs font-bold"
+                              className="w-20 px-3 py-1.5 rounded-lg bg-white border border-line text-xs font-bold"
                             />
                           </div>
                           {editingCake.flavours.length > 1 && (
@@ -1794,7 +1829,7 @@ export const AdminScreen: React.FC = () => {
                                 const updated = editingCake.flavours.filter((_, i) => i !== idx);
                                 setEditingCake({ ...editingCake, flavours: updated });
                               }}
-                              className="w-7 h-7 rounded-lg text-[#5C2D14] hover:bg-[#5C2D14]/10 flex items-center justify-center cursor-pointer"
+                              className="w-7 h-7 rounded-lg text-berry hover:bg-berry/10 flex items-center justify-center cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -1806,8 +1841,8 @@ export const AdminScreen: React.FC = () => {
 
                   {/* 5. Toppings & Extra Charges */}
                   <div className="space-y-3">
-                    <div className="flex items-center justify-between border-b border-[#5C2D14]/15 pb-1">
-                      <h3 className="text-xs font-bold text-[#1A0A04] uppercase tracking-wide">
+                    <div className="flex items-center justify-between border-b border-line pb-1">
+                      <h3 className="text-xs font-bold text-ink">
                         5. Toppings & Garnishes
                       </h3>
                       <button
@@ -1818,7 +1853,7 @@ export const AdminScreen: React.FC = () => {
                             toppings: [...editingCake.toppings, { key: 'New Topping', extra: 10 }]
                           });
                         }}
-                        className="text-xs text-[#5C2D14] hover:text-[#3B1C0D] font-bold flex items-center gap-1 cursor-pointer"
+                        className="text-xs text-berry hover:text-berry-deep font-bold flex items-center gap-1 cursor-pointer"
                       >
                         <PlusCircle className="w-3.5 h-3.5" />
                         <span>Add Topping</span>
@@ -1827,7 +1862,7 @@ export const AdminScreen: React.FC = () => {
 
                     <div className="space-y-2">
                       {editingCake.toppings.map((t, idx) => (
-                        <div key={idx} className="flex items-center gap-2 bg-[#F5EDE4] p-2.5 rounded-xl border border-[#5C2D14]/20">
+                        <div key={idx} className="flex items-center gap-2 bg-blush p-2.5 rounded-xl border border-line">
                           <input
                             type="text"
                             placeholder="e.g. Choco chips, Roasted Almonds"
@@ -1839,10 +1874,10 @@ export const AdminScreen: React.FC = () => {
                             }}
                             required
                             maxLength={50}
-                            className="flex-1 px-3 py-1.5 rounded-lg bg-[#FFF8EE] border border-[#5C2D14]/20 text-xs font-bold"
+                            className="flex-1 px-3 py-1.5 rounded-lg bg-white border border-line text-xs font-bold"
                           />
                           <div className="flex items-center gap-1">
-                            <span className="text-xs font-medium text-[#7C5542]">+₹</span>
+                            <span className="text-xs font-medium text-muted">+₹</span>
                             <input
                               type="number"
                               value={t.extra}
@@ -1854,7 +1889,7 @@ export const AdminScreen: React.FC = () => {
                               required
                               min={0}
                               max={100000}
-                              className="w-20 px-3 py-1.5 rounded-lg bg-[#FFF8EE] border border-[#5C2D14]/20 text-xs font-bold"
+                              className="w-20 px-3 py-1.5 rounded-lg bg-white border border-line text-xs font-bold"
                             />
                           </div>
                           <button
@@ -1863,7 +1898,7 @@ export const AdminScreen: React.FC = () => {
                               const updated = editingCake.toppings.filter((_, i) => i !== idx);
                               setEditingCake({ ...editingCake, toppings: updated });
                             }}
-                            className="w-7 h-7 rounded-lg text-[#5C2D14] hover:bg-[#5C2D14]/10 flex items-center justify-center cursor-pointer"
+                            className="w-7 h-7 rounded-lg text-berry hover:bg-berry/10 flex items-center justify-center cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -1874,8 +1909,8 @@ export const AdminScreen: React.FC = () => {
 
                   {/* 6. Celebration / Gifting Add-ons */}
                   <div className="space-y-3">
-                    <div className="flex items-center justify-between border-b border-[#5C2D14]/15 pb-1">
-                      <h3 className="text-xs font-bold text-[#1A0A04] uppercase tracking-wide">
+                    <div className="flex items-center justify-between border-b border-line pb-1">
+                      <h3 className="text-xs font-bold text-ink">
                         6. Celebration & Gifting Add-ons
                       </h3>
                       <button
@@ -1886,7 +1921,7 @@ export const AdminScreen: React.FC = () => {
                             addOns: [...editingCake.addOns, { key: 'Sparkler Candle', extra: 25 }]
                           });
                         }}
-                        className="text-xs text-[#5C2D14] hover:text-[#3B1C0D] font-bold flex items-center gap-1 cursor-pointer"
+                        className="text-xs text-berry hover:text-berry-deep font-bold flex items-center gap-1 cursor-pointer"
                       >
                         <PlusCircle className="w-3.5 h-3.5" />
                         <span>Add Add-on</span>
@@ -1895,7 +1930,7 @@ export const AdminScreen: React.FC = () => {
 
                     <div className="space-y-2">
                       {editingCake.addOns.map((a, idx) => (
-                        <div key={idx} className="flex items-center gap-2 bg-[#F5EDE4] p-2.5 rounded-xl border border-[#5C2D14]/20">
+                        <div key={idx} className="flex items-center gap-2 bg-blush p-2.5 rounded-xl border border-line">
                           <input
                             type="text"
                             placeholder="e.g. Candles, Knife, Gift Box"
@@ -1907,10 +1942,10 @@ export const AdminScreen: React.FC = () => {
                             }}
                             required
                             maxLength={50}
-                            className="flex-1 px-3 py-1.5 rounded-lg bg-[#FFF8EE] border border-[#5C2D14]/20 text-xs font-bold"
+                            className="flex-1 px-3 py-1.5 rounded-lg bg-white border border-line text-xs font-bold"
                           />
                           <div className="flex items-center gap-1">
-                            <span className="text-xs font-medium text-[#7C5542]">+₹</span>
+                            <span className="text-xs font-medium text-muted">+₹</span>
                             <input
                               type="number"
                               value={a.extra}
@@ -1922,7 +1957,7 @@ export const AdminScreen: React.FC = () => {
                               required
                               min={0}
                               max={100000}
-                              className="w-20 px-3 py-1.5 rounded-lg bg-[#FFF8EE] border border-[#5C2D14]/20 text-xs font-bold"
+                              className="w-20 px-3 py-1.5 rounded-lg bg-white border border-line text-xs font-bold"
                             />
                           </div>
                           <button
@@ -1931,7 +1966,7 @@ export const AdminScreen: React.FC = () => {
                               const updated = editingCake.addOns.filter((_, i) => i !== idx);
                               setEditingCake({ ...editingCake, addOns: updated });
                             }}
-                            className="w-7 h-7 rounded-lg text-[#5C2D14] hover:bg-[#5C2D14]/10 flex items-center justify-center cursor-pointer"
+                            className="w-7 h-7 rounded-lg text-berry hover:bg-berry/10 flex items-center justify-center cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -1941,10 +1976,10 @@ export const AdminScreen: React.FC = () => {
                   </div>
 
                   {/* 7. Item Availability */}
-                  <div className="bg-[#F5EDE4] p-4 rounded-2xl border border-[#5C2D14]/20 flex items-center justify-between">
+                  <div className="bg-blush p-4 rounded-2xl border border-line flex items-center justify-between">
                     <div>
-                      <h4 className="text-xs font-bold text-[#1A0A04]">Item Menu Visibility</h4>
-                      <p className="text-[11px] text-[#7C5542]">
+                      <h4 className="text-xs font-bold text-ink">Item Menu Visibility</h4>
+                      <p className="text-xs text-muted">
                         {editingCake.isAvailable ? 'Currently visible for student pre-orders' : 'Hidden from main customer portal'}
                       </p>
                     </div>
@@ -1955,7 +1990,7 @@ export const AdminScreen: React.FC = () => {
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer ${
                         editingCake.isAvailable
                           ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                          : 'bg-zinc-200 text-[#7C5542] border-zinc-300'
+                          : 'bg-blush text-muted border-zinc-300'
                       }`}
                     >
                       {editingCake.isAvailable ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
@@ -1964,11 +1999,11 @@ export const AdminScreen: React.FC = () => {
                   </div>
 
                   {/* Footer Actions */}
-                  <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-[#F3EAE3]">
+                  <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-line">
                     <button
                       type="button"
                       onClick={() => handleDeleteItem(editingCake.id || editingCake._id!, editingCake.name)}
-                      className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[#5C2D14]/10 hover:bg-[#5C2D14]/15 text-[#3B1C0D] font-bold text-xs flex items-center justify-center gap-1.5 border border-[#5C2D14]/25 cursor-pointer"
+                      className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-berry/10 hover:bg-berry/15 text-berry-deep font-bold text-xs flex items-center justify-center gap-1.5 border border-line cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                       <span>Delete Item Permanently</span>
@@ -1978,14 +2013,14 @@ export const AdminScreen: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setEditingCake(null)}
-                        className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl border border-[#5C2D14]/20 text-xs font-semibold text-[#7C5542] hover:bg-zinc-50 cursor-pointer"
+                        className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl border border-line text-xs font-semibold text-muted hover:bg-blush cursor-pointer"
                       >
                         Cancel
                       </button>
                       <button
                         type="submit"
                         disabled={isSavingItem}
-                        className="flex-1 sm:flex-none px-6 py-2.5 rounded-xl bg-[#5C2D14] hover:bg-[#3B1C0D] disabled:bg-[#5C2D14]/60 text-white font-bold text-xs shadow-lg shadow-[#5C2D14]/30 flex items-center justify-center gap-2 cursor-pointer"
+                        className="flex-1 sm:flex-none px-6 py-2.5 rounded-xl bg-berry hover:bg-berry-deep disabled:bg-berry/60 text-white font-bold text-xs shadow-lg flex items-center justify-center gap-2 cursor-pointer"
                       >
                         {isSavingItem ? (
                           <>
@@ -2021,48 +2056,58 @@ export const AdminScreen: React.FC = () => {
               .map(cake => {
                 const isCake = (cake.itemType || 'cake') === 'cake';
                 return (
-                  <div key={cake.id || cake._id} className="bg-[#FFF8EE] p-4 rounded-2xl border border-[#F3EAE3] shadow-xs space-y-3 hover:shadow-md transition-all flex flex-col justify-between">
+                  <div key={cake.id || cake._id} className="bg-white p-4 rounded-2xl border border-line space-y-3 hover:shadow-md transition-all flex flex-col justify-between">
                     <div className="space-y-3">
                       <div className="flex gap-3">
-                        <img
-                          src={cake.images[0]}
-                          alt={cake.name}
-                          className="w-16 h-16 rounded-xl object-cover bg-zinc-100 shrink-0 border border-[#5C2D14]/15"
-                        />
+                        <label className="relative w-24 h-24 rounded-xl overflow-hidden bg-blush shrink-0 border border-line cursor-pointer focus-within:ring-2 focus-within:ring-berry" title="Change photo">
+                          <img src={cake.images[0]} alt={cake.name} className="w-full h-full object-cover" />
+                          <span className="absolute inset-x-0 bottom-0 bg-ink/80 text-white text-xs font-semibold py-1 flex items-center justify-center gap-1">
+                            {photoSavingId === (cake.id || cake._id) ? <Loader2 className="w-3 h-3 animate-spin" /> : <ImagePlus className="w-3 h-3" />}
+                            {photoSavingId === (cake.id || cake._id) ? 'Saving' : 'Change'}
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            aria-label={`Change photo of ${cake.name}`}
+                            disabled={photoSavingId !== null}
+                            onChange={(e) => handleChangeCover(cake, e.target)}
+                            className="sr-only"
+                          />
+                        </label>
                         <div className="space-y-0.5 min-w-0 flex-1">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded-md ${
-                              isCake ? 'bg-[#5C2D14]/10 text-[#3B1C0D]' : 'bg-amber-50 text-amber-800'
+                            <span className={`text-xs font-semibold px-1.5 py-0.5 rounded-md ${
+                              isCake ? 'bg-berry/10 text-berry-deep' : 'bg-amber-50 text-amber-800'
                             }`}>
-                              {isCake ? '🎂 Cake' : '🍪 Biscuit'}
+                              {isCake ? 'Cake' : 'Biscuit'}
                             </span>
-                            <span className="text-[10px] bg-zinc-100 text-[#7C5542] font-semibold px-1.5 py-0.5 rounded-md truncate">
+                            <span className="text-xs bg-blush text-muted font-semibold px-1.5 py-0.5 rounded-md truncate">
                               {cake.category || 'General'}
                             </span>
-                            <DietaryBadge dietary={cake.dietary} size="sm" variant="light" />
+                            <DietaryBadge dietary={cake.dietary} />
                           </div>
-                          <h3 className="font-bold text-sm text-[#1A0A04] truncate">{cake.name}</h3>
-                          <p className="text-[11px] text-[#7C5542] line-clamp-1">{cake.description}</p>
+                          <h3 className="font-bold text-sm text-ink truncate">{cake.name}</h3>
+                          <p className="text-xs text-muted line-clamp-1">{cake.description}</p>
                         </div>
                       </div>
 
                       {/* Weight tiers summary */}
-                      <div className="bg-[#F5EDE4] px-2.5 py-1.5 rounded-xl text-[11px] text-[#7C5542] flex items-center justify-between">
+                      <div className="bg-blush px-2.5 py-1.5 rounded-xl text-xs text-muted flex items-center justify-between">
                         <span className="font-semibold">{cake.weights.length} Tiers:</span>
-                        <span className="font-bold text-[#5C2D14]">
+                        <span className="font-bold text-berry">
                           {cake.weights.map(w => `${w.key} (₹${w.price})`).join(' • ')}
                         </span>
                       </div>
                     </div>
 
-                    <div className="pt-2 border-t border-[#5C2D14]/15 flex items-center justify-between gap-2 text-xs">
+                    <div className="pt-2 border-t border-line flex items-center justify-between gap-2 text-xs">
                       {/* Availability toggle button */}
                       <button
                         onClick={() => handleToggleAvailability(cake.id || cake._id!, cake.isAvailable)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border flex items-center gap-1 cursor-pointer transition-colors ${
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border flex items-center gap-1 cursor-pointer transition-colors ${
                           cake.isAvailable
                             ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
-                            : 'bg-zinc-100 text-[#7C5542] border-[#5C2D14]/20 hover:bg-zinc-200'
+                            : 'bg-blush text-muted border-line hover:bg-blush'
                         }`}
                       >
                         {cake.isAvailable ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
@@ -2073,14 +2118,14 @@ export const AdminScreen: React.FC = () => {
                       <div className="flex items-center gap-1.5">
                         <button
                           onClick={() => handleOpenEdit(cake)}
-                          className="px-3 py-1 rounded-lg bg-[#5C2D14] hover:bg-[#3B1C0D] text-white font-bold text-[11px] flex items-center gap-1 shadow-xs cursor-pointer transition-colors"
+                          className="px-3 py-1 rounded-lg bg-berry hover:bg-berry-deep text-white font-bold text-xs flex items-center gap-1 cursor-pointer transition-colors"
                         >
                           <Edit className="w-3 h-3" />
                           <span>Edit Full Item</span>
                         </button>
                         <button
                           onClick={() => handleDeleteItem(cake.id || cake._id!, cake.name)}
-                          className="w-7 h-7 rounded-lg bg-zinc-100 hover:bg-[#5C2D14]/10 text-[#7C5542] hover:text-[#5C2D14] flex items-center justify-center cursor-pointer transition-colors"
+                          className="w-7 h-7 rounded-lg bg-blush hover:bg-berry/10 text-muted hover:text-berry flex items-center justify-center cursor-pointer transition-colors"
                           title="Delete item"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -2096,37 +2141,37 @@ export const AdminScreen: React.FC = () => {
         /* --- CAMPUSES / COLLEGES MANAGEMENT TAB --- */
         <div className="space-y-6">
           {/* Top Info Bar */}
-          <div className="bg-[#FFF8EE] p-5 rounded-3xl border border-[#F3EAE3] shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="bg-white p-5 rounded-2xl border border-line flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-[#5C2D14]/10 text-[#5C2D14] flex items-center justify-center border border-[#5C2D14]/25 shadow-2xs">
+              <div className="w-10 h-10 rounded-2xl bg-berry/10 text-berry flex items-center justify-center border border-line">
                 <Building2 className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="text-base font-bold text-[#1A0A04]">Campus / College Management</h2>
-                <p className="text-xs text-[#7C5542]">
+                <h2 className="text-base font-bold text-ink">Campus / College Management</h2>
+                <p className="text-xs text-muted">
                   Manage the official list of colleges and campus pickup points available for student selection
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="text-xs font-bold px-3 py-1.5 rounded-xl bg-zinc-100 text-[#7C5542]">
+              <span className="text-xs font-bold px-3 py-1.5 rounded-xl bg-blush text-muted">
                 Total Campuses: {colleges.length}
               </span>
             </div>
           </div>
 
           {/* Add New College Card */}
-          <div className="bg-[#FFF8EE] p-6 rounded-3xl border border-[#F3EAE3] shadow-xs space-y-4">
-            <div className="flex items-center gap-2 border-b border-[#F3EAE3] pb-3">
-              <PlusCircle className="w-4 h-4 text-[#5C2D14]" />
-              <h3 className="text-sm font-bold text-[#1A0A04]">Add New Campus / College</h3>
+          <div className="bg-white p-6 rounded-2xl border border-line space-y-4">
+            <div className="flex items-center gap-2 border-b border-line pb-3">
+              <PlusCircle className="w-4 h-4 text-berry" />
+              <h3 className="text-sm font-bold text-ink">Add New Campus / College</h3>
             </div>
 
             <form onSubmit={handleAddCollege} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-[#7C5542]">College Full Name *</label>
+                  <label className="text-xs font-bold text-muted">College Full Name *</label>
                   <input
                     type="text"
                     placeholder="e.g. IIT Bombay"
@@ -2134,43 +2179,43 @@ export const AdminScreen: React.FC = () => {
                     onChange={(e) => setNewCollegeName(e.target.value)}
                     required
                     maxLength={150}
-                    className="w-full px-3 py-2 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 focus:border-[#5C2D14] focus:outline-hidden text-xs text-[#1A0A04]"
+                    className="w-full px-3 py-2 rounded-xl bg-blush border border-line focus:border-berry focus:outline-hidden text-xs text-ink"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-[#7C5542]">Campus Short Code</label>
+                  <label className="text-xs font-bold text-muted">Campus Short Code</label>
                   <input
                     type="text"
                     placeholder="e.g. IITB"
                     value={newCollegeCode}
                     onChange={(e) => setNewCollegeCode(e.target.value)}
                     maxLength={20}
-                    className="w-full px-3 py-2 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 focus:border-[#5C2D14] focus:outline-hidden text-xs text-[#1A0A04] uppercase"
+                    className="w-full px-3 py-2 rounded-xl bg-blush border border-line focus:border-berry focus:outline-hidden text-xs text-ink uppercase"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-[#7C5542]">Campus Location / City</label>
+                  <label className="text-xs font-bold text-muted">Campus Location / City</label>
                   <input
                     type="text"
                     placeholder="e.g. Powai, Mumbai"
                     value={newCollegeLocation}
                     onChange={(e) => setNewCollegeLocation(e.target.value)}
                     maxLength={100}
-                    className="w-full px-3 py-2 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 focus:border-[#5C2D14] focus:outline-hidden text-xs text-[#1A0A04]"
+                    className="w-full px-3 py-2 rounded-xl bg-blush border border-line focus:border-berry focus:outline-hidden text-xs text-ink"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-[#7C5542]">Fixed Pickup Point</label>
+                  <label className="text-xs font-bold text-muted">Fixed Pickup Point</label>
                   <input
                     type="text"
                     placeholder="e.g. SAC Ground Floor Counter"
                     value={newCollegePickupPoint}
                     onChange={(e) => setNewCollegePickupPoint(e.target.value)}
                     maxLength={150}
-                    className="w-full px-3 py-2 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 focus:border-[#5C2D14] focus:outline-hidden text-xs text-[#1A0A04]"
+                    className="w-full px-3 py-2 rounded-xl bg-blush border border-line focus:border-berry focus:outline-hidden text-xs text-ink"
                   />
                 </div>
               </div>
@@ -2179,7 +2224,7 @@ export const AdminScreen: React.FC = () => {
                 <button
                   type="submit"
                   disabled={isAddingCollege || !newCollegeName.trim()}
-                  className="px-5 py-2.5 rounded-xl bg-[#5C2D14] hover:bg-[#3B1C0D] text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-[#5C2D14]/20 transition-all cursor-pointer disabled:opacity-50"
+                  className="px-5 py-2.5 rounded-xl bg-berry hover:bg-berry-deep text-white text-xs font-bold flex items-center gap-1.5 shadow-md transition-all cursor-pointer disabled:opacity-50"
                 >
                   {isAddingCollege ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
                   <span>Add Campus to Directory</span>
@@ -2190,14 +2235,14 @@ export const AdminScreen: React.FC = () => {
 
           {/* Search bar */}
           <div className="relative">
-            <Search className="w-4 h-4 text-[#7C5542]/70 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="Search colleges by name, short code, or location..."
               value={collegeSearch}
               onChange={(e) => setCollegeSearch(e.target.value)}
               maxLength={200}
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#FFF8EE] border border-[#5C2D14]/20 focus:border-[#5C2D14] focus:outline-hidden text-xs text-[#1A0A04] shadow-2xs"
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-line focus:border-berry focus:outline-hidden text-xs text-ink"
             />
           </div>
 
@@ -2219,40 +2264,40 @@ export const AdminScreen: React.FC = () => {
                 return (
                   <div 
                     key={id} 
-                    className="bg-[#FFF8EE] p-5 rounded-3xl border border-[#F3EAE3] shadow-xs flex flex-col justify-between space-y-4 hover:shadow-md transition-all group"
+                    className="bg-white p-5 rounded-2xl border border-line flex flex-col justify-between space-y-4 hover:shadow-md transition-all group"
                   >
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-[#5C2D14]/10 text-[#3B1C0D] border border-[#5C2D14]/25 uppercase">
+                        <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-berry/10 text-berry-deep border border-line uppercase">
                           {college.code}
                         </span>
-                        <span className="text-[10px] bg-emerald-50 text-emerald-700 font-bold px-2 py-0.5 rounded-full border border-emerald-200">
+                        <span className="text-xs bg-emerald-50 text-emerald-700 font-bold px-2 py-0.5 rounded-full border border-emerald-200">
                           Active
                         </span>
                       </div>
 
-                      <h4 className="text-base font-bold text-[#1A0A04] group-hover:text-[#5C2D14] transition-colors">
+                      <h4 className="text-base font-bold text-ink group-hover:text-berry transition-colors">
                         {college.name}
                       </h4>
 
                       {college.location && (
-                        <p className="text-xs text-[#7C5542] flex items-center gap-1">
-                          <MapPin className="w-3.5 h-3.5 text-[#7C5542]/70 shrink-0" />
+                        <p className="text-xs text-muted flex items-center gap-1">
+                          <MapPin className="w-3.5 h-3.5 text-muted shrink-0" />
                           <span>{college.location}</span>
                         </p>
                       )}
 
-                      <div className="bg-[#F5EDE4] p-2.5 rounded-xl border border-[#5C2D14]/20 text-[11px] text-[#7C5542] space-y-0.5">
-                        <span className="text-[#7C5542]/70 font-medium block text-[10px]">PICKUP POINT</span>
-                        <p className="font-semibold text-[#1A0A04]">{college.pickupPoint}</p>
+                      <div className="bg-blush p-2.5 rounded-xl border border-line text-xs text-muted space-y-0.5">
+                        <span className="text-muted font-medium block text-xs">PICKUP POINT</span>
+                        <p className="font-semibold text-ink">{college.pickupPoint}</p>
                       </div>
                     </div>
 
-                    <div className="pt-3 border-t border-[#5C2D14]/15 flex items-center justify-between">
-                      <span className="text-[11px] text-[#7C5542]/70 font-mono">ID: {id.slice(-6)}</span>
+                    <div className="pt-3 border-t border-line flex items-center justify-between">
+                      <span className="text-xs text-muted font-mono">ID: {id.slice(-6)}</span>
                       <button
                         onClick={() => handleDeleteCollege(id, college.name)}
-                        className="px-3 py-1.5 rounded-xl bg-zinc-100 hover:bg-[#5C2D14]/10 text-[#7C5542] hover:text-[#5C2D14] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                        className="px-3 py-1.5 rounded-xl bg-blush hover:bg-berry/10 text-muted hover:text-berry text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
                         title="Delete College"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -2268,14 +2313,14 @@ export const AdminScreen: React.FC = () => {
         /* --- PAYMENTS & QR CODE MANAGEMENT TAB --- */
         <div className="space-y-6 animate-fade-in">
           {/* Header */}
-          <div className="bg-[#FFF8EE] p-5 rounded-3xl border border-[#F3EAE3] shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="bg-white p-5 rounded-2xl border border-line flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-[#5C2D14]/10 text-[#5C2D14] flex items-center justify-center border border-[#5C2D14]/25 shadow-2xs">
+              <div className="w-10 h-10 rounded-2xl bg-berry/10 text-berry flex items-center justify-center border border-line">
                 <QrCode className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="text-base font-bold text-[#1A0A04]">UPI Payments & QR Code Configuration</h2>
-                <p className="text-xs text-[#7C5542]">
+                <h2 className="text-base font-bold text-ink">UPI Payments & QR Code Configuration</h2>
+                <p className="text-xs text-muted">
                   Upload custom UPI payment QR codes directly from your device and manage campus payee information
                 </p>
               </div>
@@ -2283,9 +2328,9 @@ export const AdminScreen: React.FC = () => {
 
             <button
               onClick={fetchPaymentConfig}
-              className="px-3.5 py-1.5 rounded-xl bg-[#F5EDE4] hover:bg-zinc-100 border border-[#5C2D14]/20 text-xs font-bold text-[#7C5542] flex items-center gap-1.5 shadow-2xs cursor-pointer transition-colors"
+              className="px-3.5 py-1.5 rounded-xl bg-blush hover:bg-blush border border-line text-xs font-bold text-muted flex items-center gap-1.5 cursor-pointer transition-colors"
             >
-              <RefreshCw className="w-3.5 h-3.5 text-[#5C2D14]" />
+              <RefreshCw className="w-3.5 h-3.5 text-berry" />
               <span>Refresh Config</span>
             </button>
           </div>
@@ -2293,45 +2338,45 @@ export const AdminScreen: React.FC = () => {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
             {/* Left 2 Cols: Active QR Preview & Device Upload */}
             <div className="lg:col-span-2 space-y-6">
-              <div className="bg-[#FFF8EE] p-6 rounded-3xl border border-[#F3EAE3] shadow-xs space-y-5">
-                <div className="flex items-center justify-between border-b border-[#5C2D14]/15 pb-3">
+              <div className="bg-white p-6 rounded-2xl border border-line space-y-5">
+                <div className="flex items-center justify-between border-b border-line pb-3">
                   <div className="flex items-center gap-2">
-                    <QrCode className="w-5 h-5 text-[#5C2D14]" />
-                    <h3 className="font-bold text-sm text-[#1A0A04]">Active Checkout Payment QR</h3>
+                    <QrCode className="w-5 h-5 text-berry" />
+                    <h3 className="font-bold text-sm text-ink">Active Checkout Payment QR</h3>
                   </div>
                   {customUpiQrUrl ? (
-                    <span className="text-[10px] bg-emerald-50 text-emerald-700 font-bold px-2.5 py-1 rounded-full border border-emerald-200">
-                      ✓ Custom Device QR Active
+                    <span className="text-xs bg-emerald-50 text-emerald-700 font-bold px-2.5 py-1 rounded-full border border-emerald-200">
+                      Custom Device QR Active
                     </span>
                   ) : (
-                    <span className="text-[10px] bg-blue-50 text-blue-700 font-bold px-2.5 py-1 rounded-full border border-blue-200">
+                    <span className="text-xs bg-blue-50 text-blue-700 font-bold px-2.5 py-1 rounded-full border border-blue-200">
                       Dynamic Auto QR Active
                     </span>
                   )}
                 </div>
 
-                <div className="flex flex-col sm:flex-row items-center gap-6 bg-[#F5EDE4] p-6 rounded-2xl border border-[#5C2D14]/20">
-                  <div className="bg-[#FFF8EE] p-3 rounded-2xl border-2 border-[#5C2D14]/25 shadow-xs shrink-0 text-center">
+                <div className="flex flex-col sm:flex-row items-center gap-6 bg-blush p-6 rounded-2xl border border-line">
+                  <div className="bg-white p-3 rounded-2xl border-2 border-line shrink-0 text-center">
                     <img
                       src={customUpiQrUrl || dynamicQrPreview || `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=upi://pay?pa=${encodeURIComponent(campusUpiId)}`}
                       alt="Active QR Code"
                       className="w-48 h-48 object-contain rounded-xl"
                     />
-                    <p className="text-[10px] text-[#7C5542]/70 mt-2 font-medium">
+                    <p className="text-xs text-muted mt-2 font-medium">
                       {customUpiQrUrl ? 'Custom Image from Device' : 'Auto-Generated dynamic QR'}
                     </p>
                   </div>
 
-                  <div className="space-y-3 text-xs text-[#7C5542] flex-1">
+                  <div className="space-y-3 text-xs text-muted flex-1">
                     <div>
-                      <span className="text-[#7C5542]/70 block text-[10px] font-bold uppercase tracking-wider">Payee Name</span>
-                      <span className="font-bold text-[#1A0A04] text-sm">{campusUpiPayeeName}</span>
+                      <span className="text-muted block text-xs font-bold">Payee Name</span>
+                      <span className="font-bold text-ink text-sm">{campusUpiPayeeName}</span>
                     </div>
                     <div>
-                      <span className="text-[#7C5542]/70 block text-[10px] font-bold uppercase tracking-wider">Campus UPI ID</span>
-                      <span className="font-mono font-bold text-[#5C2D14] text-sm">{campusUpiId}</span>
+                      <span className="text-muted block text-xs font-bold">Campus UPI ID</span>
+                      <span className="font-mono font-bold text-berry text-sm">{campusUpiId}</span>
                     </div>
-                    <p className="text-[11px] text-[#7C5542] leading-relaxed">
+                    <p className="text-xs text-muted leading-relaxed">
                       Students scanning this QR code during checkout will send their cake payment to this verified UPI ID.
                     </p>
 
@@ -2339,7 +2384,7 @@ export const AdminScreen: React.FC = () => {
                       <button
                         type="button"
                         onClick={handleResetCustomQr}
-                        className="inline-flex items-center gap-1.5 text-xs font-bold text-[#5C2D14] hover:text-[#3B1C0D] underline cursor-pointer pt-2"
+                        className="inline-flex items-center gap-1.5 text-xs font-bold text-berry hover:text-berry-deep underline cursor-pointer pt-2"
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
                         <span>Revert to Auto-Generated Dynamic QR</span>
@@ -2350,17 +2395,17 @@ export const AdminScreen: React.FC = () => {
 
                 {/* Upload New QR Code from Device */}
                 <div className="pt-2">
-                  <h4 className="font-bold text-xs text-[#1A0A04] mb-1.5 flex items-center gap-1.5">
-                    <Upload className="w-4 h-4 text-[#5C2D14]" />
+                  <h4 className="font-bold text-xs text-ink mb-1.5 flex items-center gap-1.5">
+                    <Upload className="w-4 h-4 text-berry" />
                     <span>Upload New QR Image From Device</span>
                   </h4>
-                  <p className="text-[11px] text-[#7C5542] mb-3">
+                  <p className="text-xs text-muted mb-3">
                     If you change your bank account or receive an official standee/scanner image from GPay/PhonePe/Paytm, upload it here to update student checkouts immediately.
                   </p>
 
                   <div
                     onClick={() => qrUploadInputRef.current?.click()}
-                    className="border-2 border-dashed border-[#5C2D14]/20 hover:border-rose-400 hover:bg-[#5C2D14]/10/20 transition-all rounded-2xl p-6 text-center cursor-pointer space-y-2"
+                    className="border-2 border-dashed border-line hover:border-rose-400 hover:bg-berry/10/20 transition-all rounded-2xl p-6 text-center cursor-pointer space-y-2"
                   >
                     <input
                       ref={qrUploadInputRef}
@@ -2372,13 +2417,13 @@ export const AdminScreen: React.FC = () => {
                         if (file) handleQrDeviceUpload(file);
                       }}
                     />
-                    <div className="w-10 h-10 rounded-xl bg-[#5C2D14]/10 text-[#5C2D14] flex items-center justify-center mx-auto">
+                    <div className="w-10 h-10 rounded-xl bg-berry/10 text-berry flex items-center justify-center mx-auto">
                       {isUploadingQr ? <Loader2 className="w-5 h-5 animate-spin" /> : <ImagePlus className="w-5 h-5" />}
                     </div>
-                    <div className="text-xs font-bold text-[#7C5542]">
+                    <div className="text-xs font-bold text-muted">
                       {isUploadingQr ? 'Uploading & Applying QR Image...' : 'Click to Upload QR Image from Device'}
                     </div>
-                    <p className="text-[10px] text-[#7C5542]/70">
+                    <p className="text-xs text-muted">
                       Supports PNG, JPG, JPEG, and WebP (up to 5MB)
                     </p>
                   </div>
@@ -2388,55 +2433,55 @@ export const AdminScreen: React.FC = () => {
 
             {/* Right 1 Col: Account Settings Form */}
             <div className="space-y-6">
-              <form onSubmit={handleSavePaymentSettings} className="bg-[#FFF8EE] p-6 rounded-3xl border border-[#F3EAE3] shadow-xs space-y-4">
-                <h3 className="font-bold text-sm text-[#1A0A04] border-b border-[#5C2D14]/15 pb-3 flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-[#5C2D14]" />
+              <form onSubmit={handleSavePaymentSettings} className="bg-white p-6 rounded-2xl border border-line space-y-4">
+                <h3 className="font-bold text-sm text-ink border-b border-line pb-3 flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-berry" />
                   <span>UPI Account Details</span>
                 </h3>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-[#7C5542]">Campus UPI ID *</label>
+                  <label className="text-xs font-bold text-muted">Campus UPI ID *</label>
                   <input
                     type="text"
                     placeholder="e.g. cakecampus@okhdfcbank"
                     value={campusUpiId}
                     onChange={(e) => setCampusUpiId(e.target.value)}
                     maxLength={100}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 focus:border-[#5C2D14] focus:outline-hidden text-xs font-mono text-[#1A0A04]"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-blush border border-line focus:border-berry focus:outline-hidden text-xs font-mono text-ink"
                     required
                   />
-                  <p className="text-[10px] text-[#7C5542]/70">The UPI VPA address that receives payments.</p>
+                  <p className="text-xs text-muted">The UPI VPA address that receives payments.</p>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-[#7C5542]">Payee Display Name *</label>
+                  <label className="text-xs font-bold text-muted">Payee Display Name *</label>
                   <input
                     type="text"
                     placeholder="e.g. CakeCampus Bakery"
                     value={campusUpiPayeeName}
                     onChange={(e) => setCampusUpiPayeeName(e.target.value)}
                     maxLength={100}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 focus:border-[#5C2D14] focus:outline-hidden text-xs text-[#1A0A04]"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-blush border border-line focus:border-berry focus:outline-hidden text-xs text-ink"
                     required
                   />
-                  <p className="text-[10px] text-[#7C5542]/70">Name displayed in student UPI apps.</p>
+                  <p className="text-xs text-muted">Name displayed in student UPI apps.</p>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-[#7C5542]">Custom QR URL (Optional)</label>
+                  <label className="text-xs font-bold text-muted">Custom QR URL (Optional)</label>
                   <input
                     type="url"
                     placeholder="Auto-populated when uploading from device"
                     value={customUpiQrUrl}
                     onChange={(e) => setCustomUpiQrUrl(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 focus:border-[#5C2D14] focus:outline-hidden text-xs text-[#7C5542] font-mono"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-blush border border-line focus:border-berry focus:outline-hidden text-xs text-muted font-mono"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={isSavingPaymentSettings}
-                  className="w-full py-3 rounded-xl bg-[#5C2D14] hover:bg-[#3B1C0D] disabled:bg-[#5C2D14]/60 text-white font-bold text-xs shadow-md shadow-[#5C2D14]/20 transition-all flex items-center justify-center gap-2 cursor-pointer mt-2"
+                  className="w-full py-3 rounded-xl bg-berry hover:bg-berry-deep disabled:bg-berry/60 text-white font-bold text-xs shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer mt-2"
                 >
                   {isSavingPaymentSettings ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
                   <span>Save Payment Details</span>

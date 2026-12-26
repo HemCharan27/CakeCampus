@@ -2,18 +2,8 @@ import React, { useState } from 'react';
 import { signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
 import { auth } from '../../firebase';
 import { useApp } from '../../context/AppContext';
-import { 
-  Lock, 
-  Mail, 
-  User, 
-  GraduationCap, 
-  Loader2, 
-  CheckCircle2,
-  AlertCircle,
-  Cake,
-  ShieldCheck,
-  Clock
-} from 'lucide-react';
+import { Loader2 } from 'lucide-react';
+import { SUPPORT } from '../../config';
 
 export const SignInScreen: React.FC = () => {
   const { loginCustomer, loginWithGoogle, registerCustomer, setCurrentScreen } = useApp();
@@ -108,70 +98,34 @@ export const SignInScreen: React.FC = () => {
     }
   };
 
-  return (
-    <div className="min-h-screen bg-gradient-to-b from-[#23120B] via-[#1C0D08] to-[#140804] text-amber-50 flex flex-col justify-center py-10 px-4 sm:px-6 lg:px-8 font-sans">
-      <div className="sm:mx-auto sm:w-full sm:max-w-md text-center space-y-3">
-        {/* Brand Logo & Badge */}
-        <div className="inline-flex items-center justify-center w-16 h-16 rounded-3xl bg-gradient-to-br from-[#5C2D14] to-[#3B1C0D] text-amber-300 shadow-xl shadow-amber-500/20 mb-1 font-black border border-amber-500/30">
-          <Cake className="w-9 h-9 text-amber-300" />
-        </div>
-        <h1 className="text-3xl sm:text-4xl font-black font-serif text-amber-100 tracking-tight">
-          Cake<span className="text-amber-400">Campus</span>
-        </h1>
-        <p className="text-xs sm:text-sm text-amber-200/70 max-w-sm mx-auto">
-          Order today, celebrate tomorrow • Fresh baking &amp; fixed on-campus pickup
-        </p>
+  const switchMode = (m: 'login' | 'register') => { setMode(m); setErrorMessage(null); };
 
-        {/* Features banner */}
-        <div className="flex items-center justify-center gap-4 text-[11px] text-amber-200/80 font-medium pt-1">
-          <span className="flex items-center gap-1">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-            Verified Campus Pickups
-          </span>
-          <span className="text-amber-900">•</span>
-          <span className="flex items-center gap-1">
-            <Clock className="w-3.5 h-3.5 text-amber-400" />
-            Daily 6 PM Cutoff
-          </span>
+  return (
+    <div className="min-h-screen grid lg:grid-cols-[1.1fr_1fr] bg-white text-ink">
+      <div className="relative bg-ink text-white min-h-72 lg:min-h-screen flex flex-col justify-end">
+        <img src="/hero_cake.jpg" alt="A slice of chocolate strawberry cake being lifted, dripping with ganache" className="absolute inset-0 w-full h-full object-cover object-[62%_40%]" />
+        <div className="absolute inset-0 bg-linear-to-t from-ink via-ink/35 to-ink/40" />
+        <p className="absolute top-6 left-5 sm:left-10 font-serif text-3xl">CakeCampus</p>
+        <div className="relative px-5 sm:px-10 pt-28 pb-8 lg:pb-14 max-w-xl space-y-3">
+          <h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl leading-[1.04]">Order today, celebrate tomorrow</h1>
+          <p className="text-lg text-white/85">Fresh cakes and biscuits, ordered by 6 PM and collected on your campus the next day.</p>
         </div>
       </div>
 
-      {/* Auth Card */}
-      <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-[#23120B] py-7 px-6 sm:px-8 shadow-2xl shadow-black/60 rounded-3xl border border-amber-900/40 space-y-5">
-          {/* Header Title */}
-          <div className="text-center space-y-1">
-            <h2 className="text-xl font-bold text-amber-100 font-serif">
-              {mode === 'register' ? 'Create Student Account' : 'Sign In to Continue'}
-            </h2>
-            <p className="text-xs text-amber-200/60">
-              Sign in with your campus details to choose your college &amp; browse cakes
+      <main className="flex items-center justify-center px-5 sm:px-10 py-10">
+        <div className="w-full max-w-md space-y-6">
+          <div>
+            <h2 className="font-serif text-3xl sm:text-4xl">{mode === 'register' ? 'Create your account' : 'Welcome back'}</h2>
+            <p className="text-muted mt-2">
+              {mode === 'register' ? 'Already have one? ' : 'New here? '}
+              <button type="button" onClick={() => switchMode(mode === 'register' ? 'login' : 'register')} className="text-berry font-semibold underline underline-offset-4">
+                {mode === 'register' ? 'Sign in' : 'Create an account'}
+              </button>
             </p>
           </div>
 
-          {/* Alert Messages */}
-          {errorMessage && (
-            <div className="p-3.5 rounded-xl bg-red-950/60 border border-red-800 text-red-200 text-xs font-semibold flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
-              <span>{errorMessage}</span>
-            </div>
-          )}
-
-          {successMessage && (
-            <div className="p-3.5 rounded-xl bg-emerald-950/60 border border-emerald-800 text-emerald-200 text-xs font-semibold flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span>{successMessage}</span>
-            </div>
-          )}
-
-          {/* Google One-Click Button */}
-          <button
-            type="button"
-            onClick={handleGoogleSignIn}
-            disabled={isLoading}
-            className="w-full py-3 px-4 rounded-2xl border border-[#5C2D14]/30 hover:border-amber-400 bg-[#2D160D] hover:bg-[#381D13] text-xs font-bold text-amber-100 flex items-center justify-center gap-2.5 shadow-sm transition-all cursor-pointer group"
-          >
-            <svg className="w-4 h-4" viewBox="0 0 24 24">
+          <button type="button" onClick={handleGoogleSignIn} disabled={isLoading} className="btn-line w-full">
+            <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
               <path
                 fill="#4285F4"
                 d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
@@ -189,189 +143,48 @@ export const SignInScreen: React.FC = () => {
                 d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.34 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
               />
             </svg>
-            <span>Continue with Google</span>
+            Continue with Google
           </button>
 
-          <div className="relative flex py-1 items-center">
-            <div className="grow border-t border-amber-900/40"></div>
-            <span className="shrink mx-3 text-[11px] text-amber-300/50 font-semibold uppercase tracking-wider">
-              or with password
-            </span>
-            <div className="grow border-t border-amber-900/40"></div>
-          </div>
+          <div className="flex items-center gap-4 text-muted"><span className="grow border-t border-line" />or use your email<span className="grow border-t border-line" /></div>
 
-          {/* Mode Switcher Tabs */}
-          <div className="bg-[#180A06] p-1 rounded-xl flex items-center gap-1 text-xs font-bold border border-amber-900/40">
-            <button
-              type="button"
-              onClick={() => {
-                setMode('login');
-                setErrorMessage(null);
-              }}
-              className={`flex-1 py-2 rounded-lg transition-all cursor-pointer ${
-                mode === 'login' ? 'bg-gradient-to-r from-[#5C2D14] to-[#3B1C0D] text-white font-extrabold shadow-sm border border-amber-500/30' : 'text-amber-200/60 hover:text-amber-100'
-              }`}
-            >
-              Sign In
+          {errorMessage && <p role="alert" className="p-4 rounded-xl bg-red-50 text-red-900">{errorMessage}</p>}
+          {successMessage && <p role="status" className="p-4 rounded-xl bg-emerald-50 text-emerald-900">{successMessage}</p>}
+
+          <form onSubmit={mode === 'login' ? handleEmailLogin : handleRegister} className="space-y-4">
+            {mode === 'register' && (
+              <>
+                <label className="block space-y-1.5"><span className="font-medium">Full name</span>
+                  <input type="text" autoComplete="name" value={name} onChange={e => setName(e.target.value.replace(/[<>{}]/g, ''))} required maxLength={100} className="field" />
+                </label>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="block space-y-1.5"><span className="font-medium">Roll number</span>
+                    <input type="text" placeholder="21VV1A0589" value={rollNumber} onChange={e => setRollNumber(e.target.value.toUpperCase().replace(/[^A-Z0-9\-/]/g, ''))} required maxLength={30} className="field" />
+                  </label>
+                  <label className="block space-y-1.5"><span className="font-medium">Phone</span>
+                    <input type="tel" autoComplete="tel-national" placeholder="10 digits" value={phone} onChange={e => setPhone(e.target.value.replace(/\D/g, ''))} required maxLength={10} className="field" />
+                  </label>
+                </div>
+              </>
+            )}
+            <label className="block space-y-1.5"><span className="font-medium">Email</span>
+              <input type="email" autoComplete="email" placeholder="you@college.edu" value={email} onChange={e => setEmail(e.target.value)} required maxLength={254} className="field" />
+            </label>
+            <label className="block space-y-1.5"><span className="font-medium">Password</span>
+              <input type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={e => setPassword(e.target.value)} required minLength={4} maxLength={128} className="field" />
+            </label>
+            <button type="submit" disabled={isLoading} className="btn-primary w-full min-h-13!">
+              {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+              {mode === 'login' ? 'Sign in' : 'Create account'}
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('register');
-                setErrorMessage(null);
-              }}
-              className={`flex-1 py-2 rounded-lg transition-all cursor-pointer ${
-                mode === 'register' ? 'bg-gradient-to-r from-[#5C2D14] to-[#3B1C0D] text-white font-extrabold shadow-sm border border-amber-500/30' : 'text-amber-200/60 hover:text-amber-100'
-              }`}
-            >
-              Register
-            </button>
-          </div>
+          </form>
 
-          {mode === 'login' ? (
-            /* --- EMAIL LOGIN FORM --- */
-            <form onSubmit={handleEmailLogin} className="space-y-3.5 animate-fade-in">
-              <div className="space-y-1">
-                <label className="text-[11px] font-bold text-amber-200/80">Email Address</label>
-                <div className="relative">
-                  <Mail className="w-3.5 h-3.5 text-amber-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="email"
-                    placeholder="student@college.edu"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                    maxLength={254}
-                    className="w-full pl-8 pr-3 py-2.5 rounded-xl bg-[#180A06] border border-amber-900/40 focus:border-amber-500 focus:outline-hidden text-xs text-amber-100 placeholder-amber-300/30"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[11px] font-bold text-amber-200/80">Password</label>
-                <div className="relative">
-                  <Lock className="w-3.5 h-3.5 text-amber-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="password"
-                    placeholder="Enter your password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                    minLength={4}
-                    maxLength={128}
-                    className="w-full pl-8 pr-3 py-2.5 rounded-xl bg-[#180A06] border border-amber-900/40 focus:border-amber-500 focus:outline-hidden text-xs text-amber-100 placeholder-amber-300/30"
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full py-3 rounded-xl bg-gradient-to-r from-[#5C2D14] to-[#3B1C0D] hover:from-[#6D3618] hover:to-[#4A2410] text-white font-black text-xs shadow-md shadow-amber-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer mt-2 border border-amber-400/30"
-              >
-                {isLoading ? <Loader2 className="w-4 h-4 animate-spin text-amber-300" /> : <Lock className="w-4 h-4 text-amber-300" />}
-                <span>Sign In with Password</span>
-              </button>
-            </form>
-          ) : (
-            /* --- REGISTRATION FORM --- */
-            <form onSubmit={handleRegister} className="space-y-3 animate-fade-in">
-              <div className="space-y-1">
-                <label className="text-[11px] font-bold text-amber-200/80">Full Name</label>
-                <div className="relative">
-                  <User className="w-3.5 h-3.5 text-amber-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    placeholder="e.g. Charan Veesam"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    required
-                    maxLength={100}
-                    onInput={(e: React.FormEvent<HTMLInputElement>) => { e.currentTarget.value = e.currentTarget.value.replace(/[<>\{}]/g, '') }}
-                    className="w-full pl-8 pr-3 py-2 rounded-xl bg-[#180A06] border border-amber-900/40 focus:border-amber-500 focus:outline-hidden text-xs text-amber-100 placeholder-amber-300/30"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-amber-200/80">Student Roll No.</label>
-                  <input
-                    type="text"
-                    placeholder="21VV1A0589"
-                    value={rollNumber}
-                    onChange={(e) => setRollNumber(e.target.value)}
-                    required
-                    maxLength={30}
-                    onInput={(e: React.FormEvent<HTMLInputElement>) => { e.currentTarget.value = e.currentTarget.value.toUpperCase().replace(/[^A-Z0-9\-\/]/g, '') }}
-                    className="w-full px-3 py-2 rounded-xl bg-[#180A06] border border-amber-900/40 focus:border-amber-500 focus:outline-hidden text-xs text-amber-100 uppercase placeholder-amber-300/30"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-amber-200/80">Phone</label>
-                  <input
-                    type="tel"
-                    placeholder="9848034567"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    required
-                    maxLength={10}
-                    onInput={(e: React.FormEvent<HTMLInputElement>) => { e.currentTarget.value = e.currentTarget.value.replace(/\D/g, '') }}
-                    className="w-full px-3 py-2 rounded-xl bg-[#180A06] border border-amber-900/40 focus:border-amber-500 focus:outline-hidden text-xs text-amber-100 placeholder-amber-300/30"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[11px] font-bold text-amber-200/80">Email Address</label>
-                <input
-                  type="email"
-                  placeholder="student@college.edu"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  maxLength={254}
-                  className="w-full px-3 py-2 rounded-xl bg-[#180A06] border border-amber-900/40 focus:border-amber-500 focus:outline-hidden text-xs text-amber-100 placeholder-amber-300/30"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[11px] font-bold text-amber-200/80">Password</label>
-                <input
-                  type="password"
-                  placeholder="Create password (min 4 chars)"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  minLength={4}
-                  maxLength={128}
-                  className="w-full px-3 py-2 rounded-xl bg-[#180A06] border border-amber-900/40 focus:border-amber-500 focus:outline-hidden text-xs text-amber-100 placeholder-amber-300/30"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full py-3 rounded-xl bg-gradient-to-r from-[#5C2D14] to-[#3B1C0D] hover:from-[#6D3618] hover:to-[#4A2410] text-white font-black text-xs shadow-md shadow-amber-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer mt-2 border border-amber-400/30"
-              >
-                {isLoading ? <Loader2 className="w-4 h-4 animate-spin text-amber-300" /> : <GraduationCap className="w-4 h-4 text-amber-300" />}
-                <span>Create Account</span>
-              </button>
-            </form>
-          )}
-
-          <div className="text-center pt-2">
-            <button
-              onClick={() => setCurrentScreen('admin')}
-              className="text-[11px] text-amber-300/60 hover:text-amber-200 transition-colors font-medium cursor-pointer"
-            >
-              Are you an Admin? Go to Admin Portal →
-            </button>
+          <div className="flex flex-wrap justify-between gap-3 text-muted border-t border-line pt-5">
+            <a href={`mailto:${SUPPORT.email}`} className="hover:text-ink underline underline-offset-4">Need help?</a>
+            <button onClick={() => setCurrentScreen('admin')} className="hover:text-ink underline underline-offset-4">Admin sign in</button>
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 };
-

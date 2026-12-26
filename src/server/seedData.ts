@@ -9,8 +9,7 @@ export const INITIAL_CAKES: Omit<CakeDocument, '_id'>[] = [
     name: 'Pineapple Pastry Cake',
     description: 'Layers of ultra-soft vanilla sponge infused with fresh tropical pineapple compote, whipped dairy cream, and crowned with sweet glazed cherries.',
     images: [
-      'https://images.unsplash.com/photo-1565958011703-44f9829ba187?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1535141192574-5d4897c13136?auto=format&fit=crop&w=800&q=80'
+      'https://images.unsplash.com/photo-1565958011703-44f9829ba187?auto=format&fit=crop&w=800&q=80'
     ],
     isAvailable: true,
     category: 'Fruit Pastries',
@@ -185,8 +184,7 @@ export const INITIAL_CAKES: Omit<CakeDocument, '_id'>[] = [
     name: 'Royal White Forest Cake',
     description: 'Velvety vanilla sponge layered with sweetened cherry compote, luscious whipped cream, and covered in snow-white chocolate curls.',
     images: [
-      'https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1535141192574-5d4897c13136?auto=format&fit=crop&w=800&q=80'
+      'https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b?auto=format&fit=crop&w=800&q=80'
     ],
     isAvailable: true,
     category: 'Classic',
@@ -396,7 +394,7 @@ export const INITIAL_CAKES: Omit<CakeDocument, '_id'>[] = [
     name: 'Classic Bakery Sponge Cake (Assorted Flavours)',
     description: 'Traditional soft and fluffy bakery sponge cake available in your choice of classic flavours like Vanilla, Pineapple, Strawberry, or Butterscotch.',
     images: [
-      'https://images.unsplash.com/photo-1535141192574-5d4897c13136?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b?auto=format&fit=crop&w=800&q=80',
       'https://images.unsplash.com/photo-1558961363-fa8fdf82db35?auto=format&fit=crop&w=800&q=80'
     ],
     isAvailable: true,

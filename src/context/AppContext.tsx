@@ -163,11 +163,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Load user-scoped Cart
   const [cart, setCart] = useState<CartItem[]>([]);
+  // Whose cart is loaded: it's only saved under that key, so an empty starting cart never overwrites a saved one
+  const [cartKey, setCartKey] = useState('');
 
   // When customer user identity loads or switches, load their own saved cart
   useEffect(() => {
+    const key = getUserCartStorageKey(customerUser);
+    setCartKey(key);
     try {
-      const key = getUserCartStorageKey(customerUser);
       const saved = localStorage.getItem(key);
       setCart(saved ? JSON.parse(saved) : []);
     } catch {
@@ -229,11 +232,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     try {
       const key = getUserCartStorageKey(customerUser);
-      localStorage.setItem(key, JSON.stringify(cart));
+      if (key === cartKey) localStorage.setItem(key, JSON.stringify(cart));
     } catch (e) {
       console.warn('Failed to save cart to localStorage', e);
     }
-  }, [cart, customerUser?.id, customerUser?.email]);
+  }, [cart, cartKey, customerUser?.id, customerUser?.email]);
 
   useEffect(() => {
     try {
@@ -277,6 +280,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data)) {
+          // Uploaded photos have site-relative addresses; point them at the API
+          for (const cake of data) cake.images = cake.images.map((u: string) => u.startsWith('/') ? API_BASE + u : u);
           setCakes(data);
           if (!selectedCake && data.length > 0) {
             setSelectedCake(data[0]);

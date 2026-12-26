@@ -1,18 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
-import { 
-  ArrowLeft, 
-  Check, 
-  Plus, 
-  Minus, 
-  ShoppingBag, 
-  Clock, 
-  MapPin, 
-  Sparkles, 
-  AlertCircle,
-  CheckCircle2
-} from 'lucide-react';
+import { ArrowLeft, Check, Plus, Minus, ShoppingBag } from 'lucide-react';
 import { DietaryBadge } from '../common/DietaryBadge';
+import { SUPPORT } from '../../config';
+
+// A rough guide for the standard sizes; other sizes simply show no estimate
+const SERVES: Record<string, string> = { '0.5kg': '4 to 6', '1kg': '8 to 10', '1.5kg': '12 to 15', '2kg': '16 to 20' };
 
 export const CakeDetailScreen: React.FC = () => {
   const { selectedCake, setCurrentScreen, addToCart, cart, selectedCollege } = useApp();
@@ -43,14 +36,9 @@ export const CakeDetailScreen: React.FC = () => {
 
   if (!selectedCake) {
     return (
-      <div className="max-w-xl mx-auto px-4 py-16 text-center space-y-4">
-        <p className="text-sm text-[#7C5542]">No item selected</p>
-        <button
-          onClick={() => setCurrentScreen('catalog')}
-          className="px-4 py-2 rounded-xl bg-[#5C2D14] text-white text-xs font-bold"
-        >
-          Back to Bakery Menu
-        </button>
+      <div className="page text-center space-y-6">
+        <p className="font-serif text-3xl">No item selected</p>
+        <button onClick={() => setCurrentScreen('catalog')} className="btn-primary">Back to the menu</button>
       </div>
     );
   }
@@ -123,332 +111,122 @@ export const CakeDetailScreen: React.FC = () => {
 
   const isCake = (selectedCake.itemType || 'cake') === 'cake';
 
+  const serves = SERVES[selectedWeightKey.replace(/\s/g, '').toLowerCase()];
+  const option = (active: boolean) => `min-h-12 px-4 py-2.5 rounded-xl border text-left flex items-center justify-between gap-3 transition-colors ${
+    active ? 'border-berry bg-berry/6 ring-1 ring-berry' : 'border-ink/20 hover:border-ink'}`;
+
+  const extras = (title: string, options: { key: string; extra: number }[], selected: string[], toggle: (key: string) => void) => options.length > 0 && (
+    <fieldset>
+      <legend className="font-semibold text-lg mb-3">{title} <span className="font-normal text-muted text-base">optional</span></legend>
+      <div className="grid sm:grid-cols-2 gap-2.5">
+        {options.map(o => (
+          <button key={o.key} type="button" aria-pressed={selected.includes(o.key)} onClick={() => toggle(o.key)} className={option(selected.includes(o.key))}>
+            <span className="flex items-center gap-2.5">
+              <span className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${selected.includes(o.key) ? 'bg-berry border-berry text-white' : 'border-ink/30'}`}>
+                {selected.includes(o.key) && <Check className="w-3.5 h-3.5" />}
+              </span>
+              {o.key}
+            </span>
+            <span className="text-muted whitespace-nowrap">+₹{o.extra}</span>
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 pb-32 space-y-6">
-      {/* Back button */}
-      <button
-        onClick={() => setCurrentScreen('catalog')}
-        className="inline-flex items-center gap-1.5 text-xs font-bold text-[#7C5542] hover:text-[#1A0A04] transition-colors cursor-pointer"
-      >
-        <ArrowLeft className="w-4 h-4" />
-        <span>Back to {isCake ? 'Cakes Menu' : 'Biscuits Menu'}</span>
+    <div className="page pt-6! sm:pt-8!">
+      <button onClick={() => setCurrentScreen('catalog')} className="inline-flex items-center gap-2 min-h-11 text-muted hover:text-ink mb-4">
+        <ArrowLeft className="w-4 h-4" />Back to {isCake ? 'cakes' : 'biscuits'}
       </button>
 
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className={`p-4 rounded-xl flex items-center justify-between shadow-md animate-fade-in ${
-          toastMessage.type === 'success' ? 'bg-emerald-50 text-emerald-900 border border-emerald-200' : 'bg-[#5C2D14]/10 text-[#1A0A04] border border-[#5C2D14]/25'
-        }`}>
-          <div className="flex items-center gap-2 text-xs font-semibold">
-            {toastMessage.type === 'success' ? (
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-            ) : (
-              <AlertCircle className="w-4 h-4 text-[#5C2D14] shrink-0" />
-            )}
-            <span>{toastMessage.text}</span>
+      <div className="grid lg:grid-cols-2 gap-10 lg:gap-14 items-start">
+        <div className="lg:sticky lg:top-36 space-y-3">
+          <div className="aspect-square rounded-2xl overflow-hidden bg-blush">
+            <img src={selectedCake.images[activeImageIndex] || selectedCake.images[0]} alt={selectedCake.name} className="w-full h-full object-cover" />
           </div>
-          {toastMessage.type === 'success' && (
-            <button
-              onClick={() => setCurrentScreen('cart')}
-              className="text-xs font-bold underline hover:opacity-80 cursor-pointer"
-            >
-              View Cart &rarr;
-            </button>
-          )}
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-start">
-        {/* Left: Images & Info */}
-        <div className="space-y-4">
-          <div className="relative aspect-4/3 rounded-2xl overflow-hidden bg-[#F5EDE4] border border-[#5C2D14]/15 shadow-xs">
-            <img
-              src={selectedCake.images[activeImageIndex] || selectedCake.images[0]}
-              alt={selectedCake.name}
-              className="w-full h-full object-cover"
-            />
-            <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none">
-              {selectedCake.category ? (
-                <span className="bg-[#FFF8EE]/95 backdrop-blur-xs text-[#1A0A04] text-[11px] font-bold px-3 py-1 rounded-full shadow-xs border border-[#5C2D14]/20">
-                  {selectedCake.category}
-                </span>
-              ) : <div />}
-              <DietaryBadge dietary={selectedCake.dietary} size="md" />
-            </div>
-          </div>
-
-          {/* Thumbnail strip if multiple images */}
           {selectedCake.images.length > 1 && (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-3">
               {selectedCake.images.map((img, idx) => (
-                <button
-                  key={idx}
-                  onClick={() => setActiveImageIndex(idx)}
-                  className={`w-16 h-16 rounded-xl overflow-hidden border-2 transition-all cursor-pointer ${
-                    activeImageIndex === idx ? 'border-[#5C2D14] scale-95' : 'border-transparent opacity-70 hover:opacity-100'
-                  }`}
-                >
-                  <img src={img} alt="" className="w-full h-full object-cover" />
+                <button key={idx} onClick={() => setActiveImageIndex(idx)} aria-label={`Photo ${idx + 1}`} className={`w-20 h-20 rounded-xl overflow-hidden ring-offset-2 ${activeImageIndex === idx ? 'ring-2 ring-berry' : 'opacity-70 hover:opacity-100'}`}>
+                  <img src={img} alt="" onError={e => { e.currentTarget.parentElement!.hidden = true; }} className="w-full h-full object-cover" />
                 </button>
               ))}
             </div>
           )}
-
-          {/* Description & Campus Notes */}
-          <div className="bg-[#FFF8EE] p-5 rounded-2xl border border-[#5C2D14]/15 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-md bg-[#5C2D14]/10 text-[#3B1C0D]">
-                {isCake ? 'Artisanal Cake' : 'Bakery Biscuit'}
-              </span>
-              <DietaryBadge dietary={selectedCake.dietary} size="sm" variant="light" />
-            </div>
-            <h1 className="text-xl sm:text-2xl font-black text-[#1A0A04] font-serif">
-              {selectedCake.name}
-            </h1>
-            <p className="text-xs sm:text-sm text-[#7C5542] leading-relaxed">
-              {selectedCake.description}
-            </p>
-
-            <div className="pt-3 border-t border-[#5C2D14]/15 flex flex-col gap-2 text-xs text-[#7C5542]">
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-[#1A0A04]">Dietary:</span>
-                <span className={`font-semibold ${selectedCake.dietary === 'egg' ? 'text-amber-800' : 'text-emerald-700'}`}>
-                  {selectedCake.dietary === 'egg' ? '🥚 Contains Egg' : '🌱 100% Eggless (Vegetarian)'}
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-[#5C2D14]" />
-                <span>Cutoff: Order by <strong>6:00 PM previous day</strong></span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <MapPin className="w-3.5 h-3.5 text-[#5C2D14]" />
-                <span>Pickup: <strong>{selectedCollege?.pickupPoint || 'CakeCampus Point'}</strong></span>
-              </div>
-            </div>
-          </div>
         </div>
 
-        {/* Right: Customization Options */}
-        <div className="bg-[#FFF8EE] p-6 rounded-3xl border border-[#5C2D14]/15 shadow-xs space-y-6">
-          <h2 className="text-base font-black text-[#1A0A04] border-b border-[#5C2D14]/15 pb-3">
-            Customize Your Pre-Order
-          </h2>
-
-          {/* 1. Weight / Pack Size Selection (Required) */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-[#1A0A04] uppercase tracking-wide">
-                1. Select {isCake ? 'Weight' : 'Pack Size'} <span className="text-[#5C2D14]">*</span>
-              </label>
-              <span className="text-[11px] text-[#7C5542] font-medium">Required</span>
+        <div className="space-y-8">
+          <div className="space-y-4">
+            <h1 className="page-title">{selectedCake.name}</h1>
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted">
+              <DietaryBadge dietary={selectedCake.dietary} />
+              {selectedCake.category}
             </div>
+            <p className="text-lg text-muted">{selectedCake.description}</p>
+          </div>
+
+          <fieldset>
+            <legend className="font-semibold text-lg mb-3">{isCake ? 'Size' : 'Pack size'}</legend>
             <div className="grid grid-cols-3 gap-2.5">
-              {selectedCake.weights.map((w) => {
-                const isSelected = selectedWeightKey === w.key;
-                return (
-                  <button
-                    key={w.key}
-                    type="button"
-                    onClick={() => setSelectedWeightKey(w.key)}
-                    className={`p-3 rounded-xl border text-center transition-all cursor-pointer ${
-                      isSelected
-                        ? 'border-[#5C2D14] bg-[#5C2D14]/10 text-[#1A0A04] font-bold shadow-xs'
-                        : 'border-[#5C2D14]/20 bg-[#F5EDE4] text-[#7C5542] hover:bg-[#F5EDE4] font-medium'
-                    }`}
-                  >
-                    <div className="text-xs font-bold">{w.key}</div>
-                    <div className="text-[11px] text-[#5C2D14] font-semibold mt-0.5">₹{w.price}</div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 2. Flavour / Variety Selection (Required) */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-[#1A0A04] uppercase tracking-wide">
-                2. Select {isCake ? 'Flavour' : 'Variety'} <span className="text-[#5C2D14]">*</span>
-              </label>
-              <span className="text-[11px] text-[#7C5542] font-medium">Required</span>
-            </div>
-            <div className="space-y-2">
-              {selectedCake.flavours.map((f) => {
-                const isSelected = selectedFlavourKey === f.key;
-                return (
-                  <button
-                    key={f.key}
-                    type="button"
-                    onClick={() => setSelectedFlavourKey(f.key)}
-                    className={`w-full px-3.5 py-2.5 rounded-xl border flex items-center justify-between transition-all cursor-pointer text-xs ${
-                      isSelected
-                        ? 'border-[#5C2D14] bg-[#5C2D14]/10 text-[#1A0A04] font-bold shadow-xs'
-                        : 'border-[#5C2D14]/20 bg-[#F5EDE4] text-[#7C5542] hover:bg-[#F5EDE4] font-medium'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${
-                        isSelected ? 'border-[#5C2D14] bg-[#5C2D14] text-white' : 'border-[#5C2D14]/25 bg-[#FFF8EE]'
-                      }`}>
-                        {isSelected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
-                      </div>
-                      <span>{f.key}</span>
-                    </div>
-                    <span className="text-[#7C5542] font-semibold">
-                      {f.extra > 0 ? `+₹${f.extra}` : 'Included'}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 3. Toppings Selection (Optional, Multiple) */}
-          {selectedCake.toppings.length > 0 && (
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-[#1A0A04] uppercase tracking-wide">
-                  3. Extra {isCake ? 'Toppings' : 'Garnishes'}
-                </label>
-                <span className="text-[11px] text-[#7C5542]/70 font-medium">Optional • Multiple</span>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                {selectedCake.toppings.map((t) => {
-                  const isSelected = selectedToppings.includes(t.key);
-                  return (
-                    <button
-                      key={t.key}
-                      type="button"
-                      onClick={() => toggleTopping(t.key)}
-                      className={`p-2.5 rounded-xl border flex items-center justify-between transition-all cursor-pointer text-xs ${
-                        isSelected
-                          ? 'border-[#5C2D14] bg-[#5C2D14]/10 text-[#1A0A04] font-bold shadow-xs'
-                          : 'border-[#5C2D14]/20 bg-[#F5EDE4] text-[#7C5542] hover:bg-[#F5EDE4] font-medium'
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5 truncate">
-                        <div className={`w-3.5 h-3.5 rounded-sm border flex items-center justify-center shrink-0 ${
-                          isSelected ? 'border-[#5C2D14] bg-[#5C2D14] text-white' : 'border-[#5C2D14]/25 bg-[#FFF8EE]'
-                        }`}>
-                          {isSelected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
-                        </div>
-                        <span className="truncate">{t.key}</span>
-                      </div>
-                      <span className="text-[#7C5542] font-semibold shrink-0 ml-1">
-                        +₹{t.extra}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* 4. Add-Ons Selection (Optional, Multiple) */}
-          {selectedCake.addOns.length > 0 && (
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-[#1A0A04] uppercase tracking-wide">
-                  4. {isCake ? 'Celebration Add-ons' : 'Gifting & Add-ons'}
-                </label>
-                <span className="text-[11px] text-[#7C5542]/70 font-medium">Optional</span>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                {selectedCake.addOns.map((a) => {
-                  const isSelected = selectedAddOns.includes(a.key);
-                  return (
-                    <button
-                      key={a.key}
-                      type="button"
-                      onClick={() => toggleAddOn(a.key)}
-                      className={`p-2.5 rounded-xl border flex items-center justify-between transition-all cursor-pointer text-xs ${
-                        isSelected
-                          ? 'border-[#5C2D14] bg-[#5C2D14]/10 text-[#1A0A04] font-bold shadow-xs'
-                          : 'border-[#5C2D14]/20 bg-[#F5EDE4] text-[#7C5542] hover:bg-[#F5EDE4] font-medium'
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5 truncate">
-                        <div className={`w-3.5 h-3.5 rounded-sm border flex items-center justify-center shrink-0 ${
-                          isSelected ? 'border-[#5C2D14] bg-[#5C2D14] text-white' : 'border-[#5C2D14]/25 bg-[#FFF8EE]'
-                        }`}>
-                          {isSelected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
-                        </div>
-                        <span className="truncate">{a.key}</span>
-                      </div>
-                      <span className="text-[#7C5542] font-semibold shrink-0 ml-1">
-                        +₹{a.extra}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* 5. Quantity & Price Breakdown */}
-          <div className="pt-4 border-t border-[#5C2D14]/15 space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-[#1A0A04]">Quantity</span>
-              <div className="flex items-center gap-3 bg-[#F5EDE4] border border-[#5C2D14]/20 rounded-xl p-1">
-                <button
-                  type="button"
-                  onClick={() => setQty(q => Math.max(1, q - 1))}
-                  className="w-7 h-7 rounded-lg bg-[#FFF8EE] border border-[#5C2D14]/20 flex items-center justify-center text-[#7C5542] hover:bg-[#F5EDE4]"
-                >
-                  <Minus className="w-3.5 h-3.5" />
+              {selectedCake.weights.map(w => (
+                <button key={w.key} type="button" aria-pressed={selectedWeightKey === w.key} onClick={() => setSelectedWeightKey(w.key)} className={`${option(selectedWeightKey === w.key)} flex-col items-start! gap-0!`}>
+                  <span className="font-semibold">{w.key}</span>
+                  <span className="text-muted">₹{w.price}</span>
                 </button>
-                <span className="text-xs font-bold text-[#1A0A04] w-6 text-center">{qty}</span>
-                <button
-                  type="button"
-                  onClick={() => setQty(q => q + 1)}
-                  className="w-7 h-7 rounded-lg bg-[#FFF8EE] border border-[#5C2D14]/20 flex items-center justify-center text-[#7C5542] hover:bg-[#F5EDE4]"
-                >
-                  <Plus className="w-3.5 h-3.5" />
+              ))}
+            </div>
+            {isCake && serves && <p className="text-muted mt-2.5">{selectedWeightKey} serves about {serves} people.</p>}
+          </fieldset>
+
+          <fieldset>
+            <legend className="font-semibold text-lg mb-3">{isCake ? 'Flavour' : 'Variety'}</legend>
+            <div className="grid gap-2.5">
+              {selectedCake.flavours.map(f => (
+                <button key={f.key} type="button" aria-pressed={selectedFlavourKey === f.key} onClick={() => setSelectedFlavourKey(f.key)} className={option(selectedFlavourKey === f.key)}>
+                  {f.key}<span className="text-muted whitespace-nowrap">{f.extra > 0 ? `+₹${f.extra}` : 'Included'}</span>
                 </button>
+              ))}
+            </div>
+          </fieldset>
+
+          {extras(isCake ? 'Toppings' : 'Garnishes', selectedCake.toppings, selectedToppings, toggleTopping)}
+          {extras(isCake ? 'Candles and extras' : 'Gifting', selectedCake.addOns, selectedAddOns, toggleAddOn)}
+
+          <div className="border-t border-line pt-6 space-y-5">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-1 border border-ink/20 rounded-full p-1">
+                <button type="button" aria-label="One fewer" onClick={() => setQty(q => Math.max(1, q - 1))} className="w-11 h-11 rounded-full hover:bg-blush flex items-center justify-center"><Minus className="w-4 h-4" /></button>
+                <span aria-live="polite" className="w-8 text-center font-semibold">{qty}</span>
+                <button type="button" aria-label="One more" onClick={() => setQty(q => q + 1)} className="w-11 h-11 rounded-full hover:bg-blush flex items-center justify-center"><Plus className="w-4 h-4" /></button>
               </div>
+              <p className="text-right">
+                <span className="block text-3xl font-semibold">₹{lineTotal}</span>
+                {qty > 1 && <span className="text-muted">₹{unitPrice} each</span>}
+              </p>
             </div>
 
-            {/* Price breakdown pill */}
-            <div className="bg-[#F5EDE4] p-3.5 rounded-xl border border-[#5C2D14]/20 space-y-1.5 text-xs">
-              <div className="flex justify-between text-[#7C5542]">
-                <span>Unit Price ({selectedWeightKey})</span>
-                <span>₹{unitPrice}</span>
-              </div>
-              {(flavourExtra > 0 || toppingsExtra > 0 || addOnsExtra > 0) && (
-                <div className="text-[11px] text-[#7C5542]/70">
-                  Base: ₹{weightPrice} {flavourExtra > 0 && `+ Flavour: ₹${flavourExtra}`} {toppingsExtra > 0 && `+ Toppings: ₹${toppingsExtra}`} {addOnOnsExtra(addOnsExtra)}
+            <button onClick={handleAddToCart} className="btn-primary w-full min-h-14! text-lg!"><ShoppingBag className="w-5 h-5" />Add to cart</button>
+
+            <div aria-live="polite">
+              {toastMessage && (
+                <div className={`p-4 rounded-xl flex items-center justify-between gap-3 ${toastMessage.type === 'success' ? 'bg-emerald-50 text-emerald-900' : 'bg-red-50 text-red-900'}`}>
+                  <span>{toastMessage.text}</span>
+                  {toastMessage.type === 'success' && <button onClick={() => setCurrentScreen('cart')} className="font-semibold underline underline-offset-4 whitespace-nowrap">View cart</button>}
                 </div>
               )}
-              <div className="flex justify-between font-bold text-[#1A0A04] pt-1 border-t border-[#5C2D14]/20">
-                <span>Total for {qty} item{qty > 1 ? 's' : ''}</span>
-                <span className="text-base text-[#5C2D14] font-extrabold">₹{lineTotal}</span>
-              </div>
             </div>
 
-            {/* Cart limit indicator */}
-            <div className="flex items-center justify-between text-[11px] text-[#7C5542]">
-              <span>Cart items used: <strong>{cart.length}/3</strong></span>
-              {cart.length >= 3 && (
-                <span className="text-amber-600 font-semibold">Max 3 line items limit</span>
-              )}
-            </div>
-
-            {/* Add to Cart CTA */}
-            <button
-              onClick={handleAddToCart}
-              className="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#5C2D14] to-[#3B1C0D] text-white font-black text-sm shadow-lg shadow-amber-600/30 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98 border border-amber-300/40"
-            >
-              <ShoppingBag className="w-4 h-4 text-amber-300" />
-              <span>Add to Cart • ₹{lineTotal}</span>
-            </button>
+            <dl className="grid sm:grid-cols-[auto_1fr] gap-x-6 gap-y-1 sm:gap-y-2.5 text-muted">
+              <dt className="font-semibold text-ink">Collect from</dt><dd className="mb-2 sm:mb-0">{selectedCollege?.pickupPoint || 'CakeCampus Point'}, {SUPPORT.pickupHours}</dd>
+              <dt className="font-semibold text-ink">Order by</dt><dd className="mb-2 sm:mb-0">6 PM the day before pickup</dd>
+              {isCake && <><dt className="font-semibold text-ink">Name on cake</dt><dd className="mb-2 sm:mb-0">Add up to 45 characters at checkout</dd></>}
+              <dt className="font-semibold text-ink">Allergies</dt><dd>Ask us about ingredients before you order: <a className="text-berry underline underline-offset-4" href={`tel:${SUPPORT.phone.replace(/\s/g, '')}`}>{SUPPORT.phone}</a></dd>
+              <dt className="font-semibold text-ink">Cart limit</dt><dd>3 different items per order ({cart.length} in your cart)</dd>
+            </dl>
           </div>
         </div>
       </div>
     </div>
   );
 };
-
-const addOnOnsExtra = (val: number) => {
-  return val > 0 ? `+ Add-ons: ₹${val}` : '';
-};
-

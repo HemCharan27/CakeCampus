@@ -1,6 +1,7 @@
 import mongoose, { Schema, Model } from 'mongoose';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { CakeDocument, OrderDocument, OrderStatus, AdminDocument, CustomerUserDocument, CollegeDocument } from './types.js';
 import { INITIAL_CAKES } from './seedData.js';
@@ -142,6 +143,13 @@ export const AdminModel: Model<any> = mongoose.models.Admin || mongoose.model('A
 export const SettingsModel: Model<any> = mongoose.models.Setting || mongoose.model('Setting', SettingsSchema);
 export const CollegeModel: Model<any> = mongoose.models.College || mongoose.model('College', CollegeSchema);
 export const OrderModel: Model<any> = mongoose.models.Order || mongoose.model('Order', OrderSchema);
+
+// Photos live apart from the cakes so the menu stays small enough to send in one response
+const ImageSchema = new Schema({
+  _id: { type: String },
+  data: { type: Buffer, required: true }
+}, { timestamps: true });
+const ImageModel: Model<any> = mongoose.models.Image || mongoose.model('Image', ImageSchema);
 
 // --- Local File Persistence ---
 const dataDir = path.resolve(process.env.DATA_DIR || './data');
@@ -592,6 +600,26 @@ export const deleteCakeInDb = async (id: string): Promise<boolean> => {
     console.error('Delete cake local file error:', err);
   }
   return false;
+};
+
+// Photos. Never deleted when a cake drops one: a carted item may still show it.
+// ponytail: unused photos pile up (about 0.3 MB each); add a cleanup job if the database gets full
+export const saveImage = async (data: Buffer): Promise<string> => {
+  const id = crypto.randomBytes(12).toString('hex');
+  if (isMongoConnected) {
+    await ImageModel.create({ _id: id, data });
+  } else {
+    fs.mkdirSync(path.join(dataDir, 'images'), { recursive: true });
+    fs.writeFileSync(path.join(dataDir, 'images', id), data);
+  }
+  return `/api/images/${id}`;
+};
+
+export const getImage = async (id: string): Promise<Buffer | null> => {
+  if (!/^[a-f0-9]{24}$/.test(id)) return null;
+  if (isMongoConnected) return (await ImageModel.findById(id))?.data ?? null;
+  const file = path.join(dataDir, 'images', id);
+  return fs.existsSync(file) ? fs.readFileSync(file) : null;
 };
 
 // Admins

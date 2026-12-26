@@ -14,6 +14,8 @@ import {
   createCakeInDb,
   updateCakeInDb,
   deleteCakeInDb,
+  saveImage,
+  getImage,
   saveOrder, 
   findOrderByOrderId, 
   findOrdersForTracking, 
@@ -47,7 +49,7 @@ import {
   validateRollNumber, validateCollege, validateCakeMessage, validateUtr,
   validateOrderId, validateDate, validateUrl, validateSafeText,
   validateCollegeCode, validateUpiId, validatePrice,
-  validateOptionArray, validateWeightArray, VResult
+  validateOptionArray, validateWeightArray, validateImageData, imageMime, VResult
 } from './src/server/validation.js';
 
 const app = express();
@@ -702,6 +704,56 @@ app.get('/api/cakes/:id', async (req, res) => {
   }
 });
 
+// Cake photos. A photo's address never changes content, so browsers and the CDN can keep it.
+app.get('/api/images/:id', async (req, res) => {
+  try {
+    const data = await getImage(req.params.id);
+    if (!data) return res.status(404).json({ error: 'Photo not found.' });
+    res.set({
+      'Content-Type': imageMime(data) || 'application/octet-stream',
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'public, max-age=31536000, s-maxage=31536000, immutable'
+    }).send(data);
+  } catch (err: any) {
+    console.error('Error fetching photo:', err);
+    res.status(500).json({ error: 'Failed to load photo.' });
+  }
+});
+
+// Admin photo upload: one photo per request, because Vercel rejects requests over about 4.5 MB
+app.post('/api/admin/images', requireAdminAuth, async (req, res) => {
+  try {
+    const imageV = validateImageData(req.body?.imageData);
+    if (!imageV.valid) return res.status(400).json({ error: getError(imageV) });
+    res.status(201).json({ success: true, url: await saveImage(imageV.value) });
+  } catch (err: any) {
+    console.error('Photo upload error:', err);
+    res.status(500).json({ error: 'Failed to save the photo. Please try again.' });
+  }
+});
+
+// Accepts uploaded photos and web links; moves any photo still embedded in the cake itself into photo storage
+const cleanCakeImages = async (raw: unknown): Promise<VResult<string[]>> => {
+  if (!Array.isArray(raw)) return { valid: true, value: [] };
+  if (raw.length > 10) return { valid: false, error: 'An item can have at most 10 photos.' };
+  const images: string[] = [];
+  for (const entry of raw) {
+    const uploaded = String(entry).match(/\/api\/images\/[a-f0-9]{24}$/);
+    if (uploaded) {
+      images.push(uploaded[0]);
+    } else if (String(entry).startsWith('data:')) {
+      const v = validateImageData(entry);
+      if (!v.valid) return { valid: false, error: getError(v) };
+      images.push(await saveImage(v.value));
+    } else {
+      const v = validateUrl(entry, true);
+      if (!v.valid) return { valid: false, error: `Photo link: ${getError(v)}` };
+      images.push(v.value);
+    }
+  }
+  return { valid: true, value: images };
+};
+
 // Admin Create Cake
 app.post('/api/admin/cakes', requireAdminAuth, async (req, res) => {
   try {
@@ -724,11 +776,12 @@ app.post('/api/admin/cakes', requireAdminAuth, async (req, res) => {
     const dietary = sanitize(req.body.dietary) || 'eggless';
     if (!['eggless', 'egg'].includes(dietary)) return res.status(400).json({ error: 'Dietary must be "eggless" or "egg".' });
 
-    const hasDeviceImages = Array.isArray(req.body.images) && req.body.images.some((u: unknown) => String(u).startsWith('data:'));
+    const imagesV = await cleanCakeImages(req.body.images);
+    if (!imagesV.valid) return res.status(400).json({ error: getError(imagesV) });
     const created = await createCakeInDb({
       name: nameV.value,
       description: descV.value,
-      images: Array.isArray(req.body.images) && req.body.images.length ? req.body.images.map((u: unknown) => sanitize(u)) : ['https://images.unsplash.com/photo-1578985545062-69928b1d9587?auto=format&fit=crop&w=800&q=80'],
+      images: imagesV.value.length ? imagesV.value : ['https://images.unsplash.com/photo-1578985545062-69928b1d9587?auto=format&fit=crop&w=800&q=80'],
       weights: weightsV.value,
       flavours: flavoursV.value,
       toppings: toppingsV.value,
@@ -740,8 +793,7 @@ app.post('/api/admin/cakes', requireAdminAuth, async (req, res) => {
     });
     res.status(201).json({
       success: true,
-      cake: created,
-      ...(hasDeviceImages && !process.env.MONGODB_URI ? { warning: 'MongoDB not connected — device-uploaded images saved to local file only and will be lost on redeployment. Set MONGODB_URI to persist images.' } : {})
+      cake: created
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to create cake.' });
@@ -777,7 +829,9 @@ app.patch('/api/admin/cakes/:id', requireAdminAuth, async (req, res) => {
       updates.dietary = body.dietary;
     }
     if (body.isAvailable !== undefined) updates.isAvailable = body.isAvailable === true;
-    if (Array.isArray(body.images) && body.images.length) updates.images = body.images.map((u: unknown) => sanitize(u));
+    const imagesV = await cleanCakeImages(body.images);
+    if (!imagesV.valid) return res.status(400).json({ error: getError(imagesV) });
+    if (imagesV.value.length) updates.images = imagesV.value;
 
     const updated = await updateCakeInDb(req.params.id, updates);
     if (!updated) {
