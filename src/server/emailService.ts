@@ -1,5 +1,5 @@
 import { Resend } from 'resend';
-import { OrderDocument } from './types';
+import { OrderDocument } from './types.js';
 
 let resend: Resend | null = null;
 

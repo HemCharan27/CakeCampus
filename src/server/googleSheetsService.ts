@@ -1,4 +1,4 @@
-import { OrderDocument } from './types';
+import { OrderDocument } from './types.js';
 
 const WEBHOOK_URL = process.env.GOOGLE_SHEETS_WEBHOOK_URL;
 
@@ -39,9 +39,10 @@ export const appendToGoogleSheet = async (order: OrderDocument): Promise<void> =
       utr: order.payment.utr || 'Pending'
     };
 
-    // Fire and forget, we don't want to block the customer checkout if Google Sheets is slow
-    fetch(WEBHOOK_URL, {
+    // Time-limited so a slow sheet can't hold up the customer's checkout for long
+    await fetch(WEBHOOK_URL, {
       method: 'POST',
+      signal: AbortSignal.timeout(8000),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     }).catch(e => console.error('Google Sheets sync network error:', e.message));

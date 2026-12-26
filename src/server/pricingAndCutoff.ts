@@ -1,6 +1,6 @@
 import { DateTime } from 'luxon';
-import { CakeDocument, CreateOrderRequest, OrderItemSnapshot } from './types';
-import { getCakeById, getSettingValue } from './models';
+import { CakeDocument, CreateOrderRequest, OrderItemSnapshot } from './types.js';
+import { getCakeById, getSettingValue } from './models.js';
 
 export interface PriceCalculationResult {
   items: OrderItemSnapshot[];

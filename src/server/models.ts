@@ -2,8 +2,8 @@ import mongoose, { Schema, Model } from 'mongoose';
 import fs from 'node:fs';
 import path from 'node:path';
 import bcrypt from 'bcryptjs';
-import { CakeDocument, OrderDocument, OrderStatus, AdminDocument, CustomerUserDocument, CollegeDocument } from './types';
-import { INITIAL_CAKES } from './seedData';
+import { CakeDocument, OrderDocument, OrderStatus, AdminDocument, CustomerUserDocument, CollegeDocument } from './types.js';
+import { INITIAL_CAKES } from './seedData.js';
 
 // --- Mongoose Schemas ---
 const UserSchema = new Schema({
@@ -190,13 +190,13 @@ export const INITIAL_COLLEGES: Omit<CollegeDocument, '_id' | 'id'>[] = [
   }
 ];
 
-fs.mkdirSync(dataDir, { recursive: true });
+if (!process.env.VERCEL) fs.mkdirSync(dataDir, { recursive: true }); // Vercel's disk is read-only
 
 let isMongoConnected = false;
 
 // --- Settings Helpers (with simple in-process cache) ---
 let settingsCache: Record<string, { value: any; ts: number }> = {};
-const SETTINGS_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
+const SETTINGS_CACHE_TTL = 30 * 1000; // short: other server instances must pick up a changed UPI ID quickly
 
 export const getSettingValue = async (key: string, defaultValue: any = null): Promise<any> => {
   const cached = settingsCache[key];
@@ -223,17 +223,17 @@ export const getSettingValue = async (key: string, defaultValue: any = null): Pr
 };
 
 export const setSettingValue = async (key: string, value: any, currency?: string): Promise<void> => {
-  settingsCache[key] = { value, ts: Date.now() };
   if (isMongoConnected) {
-    try {
-      await SettingsModel.findOneAndUpdate(
-        { key },
-        { $set: { key, value, currency, updatedAt: new Date() } },
-        { upsert: true }
-      );
-      return;
-    } catch { /* fall through */ }
+    // Let a failure reach the admin: a payment setting must not look saved when it isn't
+    await SettingsModel.findOneAndUpdate(
+      { key },
+      { $set: { key, value, currency, updatedAt: new Date() } },
+      { upsert: true }
+    );
+    settingsCache[key] = { value, ts: Date.now() };
+    return;
   }
+  settingsCache[key] = { value, ts: Date.now() };
   try {
     const all = fs.existsSync(settingsFile) ? JSON.parse(fs.readFileSync(settingsFile, 'utf8')) : [];
     const idx = all.findIndex((s: any) => s.key === key);
@@ -250,7 +250,7 @@ export const findOrderByUtr = async (utr: string): Promise<OrderDocument | null>
   if (isMongoConnected) {
     try {
       const found = await OrderModel.findOne({ 'payment.utr': cleanUtr }).lean();
-      if (found) return { ...found, _id: String(found._id), id: String(found._id) } as OrderDocument;
+      return found ? { ...found, _id: String(found._id), id: String(found._id) } as OrderDocument : null;
     } catch { /* fall through */ }
   }
   try {
@@ -428,16 +428,11 @@ export const createCollegeInDb = async (data: Partial<CollegeDocument>): Promise
 };
 
 export const deleteCollegeInDb = async (id: string): Promise<boolean> => {
-  let deletedFromMongo = false;
   if (isMongoConnected) {
     try {
-      let result: any = null;
-      if (mongoose.isValidObjectId(id)) {
-        result = await CollegeModel.findByIdAndDelete(id);
-      } else {
-        result = await CollegeModel.findOneAndDelete({ $or: [{ _id: id }, { id }, { code: id }] });
-      }
-      if (result) deletedFromMongo = true;
+      return !!(mongoose.isValidObjectId(id)
+        ? await CollegeModel.findByIdAndDelete(id)
+        : await CollegeModel.findOneAndDelete({ code: id }));
     } catch (e) {
       console.warn('Mongo delete college error:', e);
     }
@@ -453,7 +448,7 @@ export const deleteCollegeInDb = async (id: string): Promise<boolean> => {
   } catch (err) {
     console.error('Delete college local file error:', err);
   }
-  return deletedFromMongo;
+  return false;
 };
 
 // Cakes
@@ -561,7 +556,7 @@ export const updateCakeInDb = async (id: string, updates: Partial<CakeDocument>)
       if (!updated) {
         updated = await CakeModel.findOneAndUpdate({ id }, { $set: updates }, { new: true }).lean();
       }
-      if (updated) return { ...updated, _id: String(updated._id), id: String(updated._id) } as CakeDocument;
+      return updated ? { ...updated, _id: String(updated._id), id: String(updated._id) } as CakeDocument : null;
     } catch (e) {
       console.warn('Mongo update cake error:', e);
     }
@@ -578,10 +573,9 @@ export const updateCakeInDb = async (id: string, updates: Partial<CakeDocument>)
 };
 
 export const deleteCakeInDb = async (id: string): Promise<boolean> => {
-  let deletedFromMongo = false;
   if (isMongoConnected) {
     try {
-      if (mongoose.isValidObjectId(id)) deletedFromMongo = !!(await CakeModel.findByIdAndDelete(id));
+      return mongoose.isValidObjectId(id) && !!(await CakeModel.findByIdAndDelete(id));
     } catch (e) {
       console.warn('Mongo delete cake error:', e);
     }
@@ -597,7 +591,7 @@ export const deleteCakeInDb = async (id: string): Promise<boolean> => {
   } catch (err) {
     console.error('Delete cake local file error:', err);
   }
-  return deletedFromMongo;
+  return false;
 };
 
 // Admins
@@ -671,7 +665,7 @@ export const findOrderByOrderId = async (orderId: string): Promise<OrderDocument
   if (isMongoConnected) {
     try {
       const found = await OrderModel.findOne({ orderId }).lean();
-      if (found) return { ...found, _id: String(found._id), id: String(found._id) } as OrderDocument;
+      return found ? { ...found, _id: String(found._id), id: String(found._id) } as OrderDocument : null;
     } catch (e) {
       console.warn('Mongo find order error:', e);
     }
@@ -696,7 +690,7 @@ export const findOrdersForTracking = async (orderId: string, phoneOrEmail: strin
           { 'customer.email': cleanSearch }
         ]
       }).lean();
-      if (found) return { ...found, _id: String(found._id), id: String(found._id) } as OrderDocument;
+      return found ? { ...found, _id: String(found._id), id: String(found._id) } as OrderDocument : null;
     } catch (e) {
       console.warn('Mongo tracking error:', e);
     }
@@ -782,9 +776,7 @@ export const updateOrderStatusInDb = async (
         { new: true }
       ).lean();
 
-      if (updated) {
-        return { ...updated, _id: String(updated._id), id: String(updated._id) } as OrderDocument;
-      }
+      return updated ? { ...updated, _id: String(updated._id), id: String(updated._id) } as OrderDocument : null;
     } catch (e) {
       console.warn('Mongo order status update error:', e);
     }
@@ -826,7 +818,7 @@ export const findUserByEmail = async (email: string): Promise<CustomerUserDocume
   if (isMongoConnected) {
     try {
       const user = await UserModel.findOne({ email: cleanEmail }).lean();
-      if (user) return { ...user, _id: String(user._id), id: String(user._id) } as CustomerUserDocument;
+      return user ? { ...user, _id: String(user._id), id: String(user._id) } as CustomerUserDocument : null;
     } catch (e) {
       console.warn('Mongo findUserByEmail error:', e);
     }
@@ -844,7 +836,7 @@ export const findUserById = async (id: string): Promise<CustomerUserDocument | n
   if (isMongoConnected) {
     try {
       const user = await UserModel.findById(id).lean();
-      if (user) return { ...user, _id: String(user._id), id: String(user._id) } as CustomerUserDocument;
+      return user ? { ...user, _id: String(user._id), id: String(user._id) } as CustomerUserDocument : null;
     } catch (e) {
       console.warn('Mongo findUserById error:', e);
     }
@@ -1008,7 +1000,7 @@ export const updateUserPassword = async (userId: string, newPassword: string): P
   if (isMongoConnected) {
     try {
       const updated = await UserModel.findByIdAndUpdate(userId, { $set: { passwordHash } });
-      if (updated) return true;
+      return !!updated;
     } catch (e) {
       console.warn('Mongo updateUserPassword error:', e);
     }
@@ -1036,7 +1028,7 @@ export const updateUserProfile = async (
         { $set: updates }, 
         { new: true }
       ).lean();
-      if (updated) return { ...updated, _id: String(updated._id), id: String(updated._id) } as CustomerUserDocument;
+      return updated ? { ...updated, _id: String(updated._id), id: String(updated._id) } as CustomerUserDocument : null;
     } catch (e) {
       console.warn('Mongo updateUserProfile error:', e);
     }

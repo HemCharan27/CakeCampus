@@ -35,20 +35,20 @@ import {
   getColleges,
   createCollegeInDb,
   deleteCollegeInDb
-} from './src/server/models';
-import { paymentClosedReason, checkPickupCutoff, validateAndCalculateOrder } from './src/server/pricingAndCutoff';
-import { createNotionOrderRow, updateNotionOrderStatus } from './src/server/notionService';
-import { appendToGoogleSheet } from './src/server/googleSheetsService';
-import { sendPaymentConfirmationEmails } from './src/server/emailService';
-import { verifyFirebaseIdToken } from './src/server/firebaseAuth';
-import { OrderDocument, OrderStatus, AdminDocument, CakeDocument, CustomerUserDocument } from './src/server/types';
+} from './src/server/models.js';
+import { paymentClosedReason, checkPickupCutoff, validateAndCalculateOrder } from './src/server/pricingAndCutoff.js';
+import { createNotionOrderRow, updateNotionOrderStatus } from './src/server/notionService.js';
+import { appendToGoogleSheet } from './src/server/googleSheetsService.js';
+import { sendPaymentConfirmationEmails } from './src/server/emailService.js';
+import { verifyFirebaseIdToken } from './src/server/firebaseAuth.js';
+import { OrderDocument, OrderStatus, AdminDocument, CakeDocument, CustomerUserDocument } from './src/server/types.js';
 import {
   sanitize, getError, validateEmail, validatePassword, validateName, validatePhone,
   validateRollNumber, validateCollege, validateCakeMessage, validateUtr,
   validateOrderId, validateDate, validateUrl, validateSafeText,
   validateCollegeCode, validateUpiId, validatePrice,
   validateOptionArray, validateWeightArray, VResult
-} from './src/server/validation';
+} from './src/server/validation.js';
 
 const app = express();
 const port = Number(process.env.PORT || process.env.API_PORT || 4000);
@@ -83,6 +83,21 @@ app.use(cors({
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 app.use(cookieParser());
+
+// On Vercel each instance connects on its first request. There is no lasting disk, so refuse to run
+// without a database or a shared JWT_SECRET instead of losing orders or signing people out at random.
+if (process.env.VERCEL) {
+  app.set('trust proxy', true); // Vercel overwrites X-Forwarded-For, so clients can't spoof it
+  let db: Promise<boolean> | null = null;
+  app.use('/api', async (_req, res, next) => {
+    db ??= connectDatabase().catch(() => false);
+    const problem = !process.env.JWT_SECRET ? 'JWT_SECRET is not set' : (await db) ? null : 'the database is not connected';
+    if (!problem) return next();
+    db = null; // try again on the next request
+    console.error(`API unavailable: ${problem}`);
+    res.status(503).json({ error: `The server is not ready: ${problem}.` });
+  });
+}
 
 // The /uploads route is still used for qr codes
 app.use('/uploads', express.static(path.resolve('./uploads')));
@@ -976,16 +991,17 @@ app.post('/api/orders/:orderId/payment-proof', attachCustomer, rateLimit(60_000,
     const finalOrderDoc = updated;
 
     // Push confirmed order with payment proof to Google Sheets
-    appendToGoogleSheet(finalOrderDoc);
+    // These are awaited because Vercel may freeze the function once the response is sent
+    await appendToGoogleSheet(finalOrderDoc);
 
     // Sync to Notion Database
     if (finalOrderDoc.notion?.pageId) {
-      updateNotionOrderStatus(finalOrderDoc.notion.pageId, 'PAYMENT_SUBMITTED', { utr: utrV.value })
+      await updateNotionOrderStatus(finalOrderDoc.notion.pageId, 'PAYMENT_SUBMITTED', { utr: utrV.value })
         .catch(err => console.error('Notion UTR update error:', err));
     } else {
-      createNotionOrderRow(finalOrderDoc).then(notionRes => {
+      await createNotionOrderRow(finalOrderDoc).then(notionRes => {
         if (notionRes.pageId) {
-          updateOrderStatusInDb(orderId, undefined, undefined, {
+          return updateOrderStatusInDb(orderId, undefined, undefined, {
             pageId: notionRes.pageId,
             pageUrl: notionRes.pageUrl
           }).catch(err => console.error('Error saving Notion pageId to order:', err));
@@ -1033,11 +1049,11 @@ app.patch('/api/admin/orders/:orderId/verify-payment', requireAdminAuth, async (
       if (!updated) return res.status(500).json({ error: 'Failed to save payment verification.' });
 
       if (updated.notion?.pageId) {
-        updateNotionOrderStatus(updated.notion.pageId, 'PAID_VERIFIED')
+        await updateNotionOrderStatus(updated.notion.pageId, 'PAID_VERIFIED')
           .catch(err => console.error('Notion verify error:', err));
       }
 
-      sendPaymentConfirmationEmails(updated).catch(err =>
+      await sendPaymentConfirmationEmails(updated).catch(err =>
         console.error('Email dispatch error on verify:', err)
       );
 
@@ -1051,7 +1067,7 @@ app.patch('/api/admin/orders/:orderId/verify-payment', requireAdminAuth, async (
       if (!updated) return res.status(500).json({ error: 'Failed to save payment rejection.' });
 
       if (updated.notion?.pageId) {
-        updateNotionOrderStatus(updated.notion.pageId, 'PAYMENT_REJECTED')
+        await updateNotionOrderStatus(updated.notion.pageId, 'PAYMENT_REJECTED')
           .catch(err => console.error('Notion reject error:', err));
       }
 
@@ -1328,7 +1344,7 @@ app.patch('/api/admin/orders/:orderId/status', requireAdminAuth, async (req, res
 
     // Automatically send confirmation email when status is set to COMPLETED or PAID_VERIFIED
     if (status === 'COMPLETED' || status === 'PAID_VERIFIED') {
-      sendPaymentConfirmationEmails(updated).then(mailRes => {
+      await sendPaymentConfirmationEmails(updated).then(mailRes => {
         console.log(`✉️ Automatic confirmation email sent for order ${orderId} (${status}): customer=${mailRes.customerSent}`);
       }).catch(mailErr => {
         console.error('Automatic email sending error:', mailErr);
@@ -1337,7 +1353,7 @@ app.patch('/api/admin/orders/:orderId/status', requireAdminAuth, async (req, res
 
     // Mirror status update to Notion database row
     if (updated.notion?.pageId) {
-      updateNotionOrderStatus(updated.notion.pageId, status).catch(err =>
+      await updateNotionOrderStatus(updated.notion.pageId, status).catch(err =>
         console.error('Admin status update Notion error:', err)
       );
     }
@@ -1365,14 +1381,18 @@ if (fs.existsSync(distDir)) {
   });
 }
 
-// Initialize database & Start server
-connectDatabase().then(() => {
-  app.listen(port, "0.0.0.0", () => {
-    console.log(`🎂 CakeCampus backend server running on http://localhost:${port}`);
+// Initialize database & Start server (Vercel imports the app instead, see api/index.ts)
+if (!process.env.VERCEL) {
+  connectDatabase().then(() => {
+    app.listen(port, "0.0.0.0", () => {
+      console.log(`🎂 CakeCampus backend server running on http://localhost:${port}`);
+    });
+  }).catch(err => {
+    console.error('Database connection failed, starting server in local mode:', err);
+    app.listen(port, "0.0.0.0", () => {
+      console.log(`🎂 CakeCampus backend server running on http://localhost:${port} (Local Mode)`);
+    });
   });
-}).catch(err => {
-  console.error('Database connection failed, starting server in local mode:', err);
-  app.listen(port, "0.0.0.0", () => {
-    console.log(`🎂 CakeCampus backend server running on http://localhost:${port} (Local Mode)`);
-  });
-});
+}
+
+export default app;

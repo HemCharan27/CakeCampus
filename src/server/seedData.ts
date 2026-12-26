@@ -1,4 +1,4 @@
-import { CakeDocument } from './types';
+import { CakeDocument } from './types.js';
 
 export const INITIAL_CAKES: Omit<CakeDocument, '_id'>[] = [
   // ==========================================

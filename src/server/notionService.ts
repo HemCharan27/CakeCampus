@@ -1,5 +1,5 @@
 import { Client } from '@notionhq/client';
-import { OrderDocument, OrderStatus } from './types';
+import { OrderDocument, OrderStatus } from './types.js';
 
 let notionClient: Client | null = null;
 const NOTION_API_KEY = process.env.NOTION_TOKEN || process.env.NOTION_API_KEY;

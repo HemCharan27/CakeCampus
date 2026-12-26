@@ -89,18 +89,21 @@ npm run dev
 npm run test:e2e
 ```
 
-### Deploying frontend and backend separately on Render
+### Deploying on Vercel
 
-For the current deployment, set these build/runtime environment variables in Render:
+The site and the API deploy together: `vercel.json` sends `/api/*` to the Express app
+(`api/index.ts`) and everything else to the frontend. Set these in
+**Settings → Environment Variables**, then redeploy:
 
-- Backend service: `FRONTEND_URL=<frontend address>` (only needed if it isn't https://cake-campus.vercel.app)
-- Backend service: `FIREBASE_PROJECT_ID=<your Firebase project ID>` (required for Google Sign-In)
-- Backend service: `JWT_SECRET` (without it, users are signed out on every restart)
-- Frontend service: `VITE_API_URL=https://cakecampus.onrender.com`
+- `MONGODB_URI` (required; in Atlas, Network Access must allow `0.0.0.0/0`)
+- `JWT_SECRET` (required; a long random value)
+- `ADMIN_DEFAULT_PASSWORD` (password for the first admin account on a new database)
+- `VITE_FIREBASE_*` (all values from the Firebase console; also used to verify Google Sign-In)
+- `RESEND_API_KEY`, `MAIL_FROM`, `OWNER_EMAIL` (order emails)
+- `CAMPUS_UPI_ID`, `CAMPUS_UPI_PAYEE_NAME` (payments)
 
-Because Vite embeds `VITE_API_URL` at build time, redeploy the frontend after
-changing it. Keep the backend URL without a trailing `/api`; the frontend
-normalizes that suffix automatically.
+The API answers with a 503 that names the problem if the database or `JWT_SECRET` is missing.
+Check `/api/health` after deploying.
 
 ---
 
