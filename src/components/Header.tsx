@@ -29,7 +29,7 @@ export const Header: React.FC = () => {
             <span className="text-xl font-black tracking-tight text-white block font-serif">
               Cake<span className="text-white">Campus</span>
             </span>
-            <span className="text-[10px] text-white/90 font-semibold tracking-wider uppercase block -mt-1">Order today, celebrate tomorrow</span>
+            <span className="text-[10px] text-white/90 font-semibold tracking-wider uppercase hidden xl:block -mt-1">Order today, celebrate tomorrow</span>
           </div>
         </button>
 
@@ -37,7 +37,7 @@ export const Header: React.FC = () => {
         {selectedCollege && (
           <button
             onClick={() => setCurrentScreen('college-select')}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#5C2D14]/10 hover:bg-[#5C2D14]/20 border border-[#5C2D14]/30 text-white text-xs font-bold transition-all cursor-pointer shadow-sm group hidden lg:flex"
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#5C2D14]/10 hover:bg-[#5C2D14]/20 border border-[#5C2D14]/30 text-white text-xs font-bold transition-all cursor-pointer shadow-sm group hidden xl:flex"
           >
             <MapPin className="w-3.5 h-3.5 group-hover:scale-110 transition-transform text-white" />
             <span className="max-w-[140px] sm:max-w-[200px] truncate text-white">{selectedCollege.name}</span>
@@ -57,7 +57,7 @@ export const Header: React.FC = () => {
             <button
               key={s}
               onClick={() => setCurrentScreen(s as any)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+              className={`px-2 lg:px-3.5 py-1.5 rounded-full text-xs font-semibold lg:whitespace-nowrap transition-all cursor-pointer ${
                 (currentScreen === s || (s === 'catalog' && currentScreen === 'cake-detail'))
                   ? 'bg-gradient-to-r from-[#5C2D14] to-[#3B1C0D] text-white font-bold shadow-sm'
                   : 'text-white/80 hover:text-white'
@@ -67,14 +67,14 @@ export const Header: React.FC = () => {
         </nav>
 
         {/* Right actions */}
-        <div className="flex items-center gap-3 sm:gap-4">
+        <div className="flex items-center gap-2 lg:gap-4">
           {/* Admin Login Button */}
           <button
             onClick={() => setCurrentScreen('admin')}
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#5C2D14]/10 hover:bg-[#5C2D14]/20 border border-[#5C2D14]/30 text-xs font-bold text-white shadow-sm transition-colors cursor-pointer mr-1"
             title="Admin Dashboard"
           >
-            <Shield className="w-3.5 h-3.5 hidden sm:inline text-white" /><span>Admin</span>
+            <Shield className="w-3.5 h-3.5 hidden lg:inline text-white" /><span>Admin</span>
           </button>
 
           {customerUser ? (
@@ -90,7 +90,7 @@ export const Header: React.FC = () => {
                     {customerUser.name.charAt(0).toUpperCase()}
                   </div>
                 )}
-                <span className="hidden sm:inline text-xs font-bold text-white max-w-[100px] truncate">{customerUser.name.split(' ')[0]}</span>
+                <span className="hidden lg:inline text-xs font-bold text-white max-w-[100px] truncate">{customerUser.name.split(' ')[0]}</span>
                 <ChevronDown className="w-3.5 h-3.5 text-white hidden sm:inline" />
               </button>
 
@@ -136,10 +136,10 @@ export const Header: React.FC = () => {
             </button>
           )}
 
-          {/* Cart */}
+          {/* Cart (phones use the one in BottomNav) */}
           <button
             onClick={() => setCurrentScreen('cart')}
-            className="relative flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#5C2D14] to-[#3B1C0D] text-white hover:from-[#3B1C0D] hover:to-[#5C2D14] transition-all font-bold text-xs cursor-pointer shadow-md shadow-[#5C2D14]/30"
+            className="relative hidden md:flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#5C2D14] to-[#3B1C0D] text-white hover:from-[#3B1C0D] hover:to-[#5C2D14] transition-all font-bold text-xs cursor-pointer shadow-md shadow-[#5C2D14]/30"
           >
             <ShoppingBag className="w-4 h-4" />
             <span className="hidden sm:inline">Cart</span>

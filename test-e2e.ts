@@ -1,27 +1,22 @@
-import { checkPickupCutoff, validateAndCalculateOrder } from './src/server/pricingAndCutoff';
-import { 
-  getCakes, 
-  getCakeById, 
-  saveOrder, 
-  findOrderByOrderId, 
-  findOrdersForTracking, 
-  updateOrderStatusInDb,
-  findAdminByEmail,
-  createCakeInDb,
-  updateCakeInDb,
-  deleteCakeInDb,
-  createCustomerUser,
-  createOrUpdateGoogleUser,
-  getOrdersForCustomer,
-  getColleges,
-  createCollegeInDb,
-  deleteCollegeInDb,
-  updateUserProfile
-} from './src/server/models';
 import { normalizeApiBase } from './src/config';
 import { DateTime } from 'luxon';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { generateKeyPairSync } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+// Use a throwaway store so tests never touch real data; must be set before the models load
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'cakecampus-test-'));
+delete process.env.ADMIN_DEFAULT_PASSWORD;
+const { checkPickupCutoff, paymentClosedReason, validateAndCalculateOrder } = await import('./src/server/pricingAndCutoff');
+const {
+  getCakes, saveOrder, findOrdersForTracking, updateOrderStatusInDb, findAdminByEmail, getAdminById,
+  createCakeInDb, updateCakeInDb, deleteCakeInDb, createCustomerUser, createOrUpdateGoogleUser,
+  getOrdersForCustomer, getColleges, createCollegeInDb, deleteCollegeInDb, updateUserProfile
+} = await import('./src/server/models');
+const { verifyFirebaseIdToken } = await import('./src/server/firebaseAuth');
 
 const IST_ZONE = 'Asia/Kolkata';
 const JWT_SECRET = process.env.JWT_SECRET || 'cakecampus_secret_key_2026_campus_auth';
@@ -208,6 +203,25 @@ async function runTests() {
     description: 'Updated description for live verification',
     weights: [{ key: '250g Pack', price: 220 }, { key: '500g Pack', price: 400 }]
   });
+  assert(updatedTemp?.name === 'Royal Pistachio Crunch Luxe', `Updated test item`);
+
+  const orderTemp = (weightKey: string) => validateAndCalculateOrder([
+    { cakeId: tempCake.id!, weightKey, flavourKey: 'Original', qty: 1 }
+  ]).then(() => true, () => false);
+  assert(await orderTemp('250g Pack'), `Available item can be ordered`);
+  assert(!(await orderTemp('99kg')), `Unknown weight is rejected instead of silently swapped`);
+  await updateCakeInDb(tempCake.id!, { isAvailable: false });
+  assert(!(await orderTemp('250g Pack')), `Hidden item cannot be ordered`);
+  assert(await deleteCakeInDb(tempCake.id!), `Deleted test item`);
+  assert(!(await deleteCakeInDb(tempCake.id!)), `Deleting a missing item reports failure`);
+
+  const day = (offset: number) => new Date(Date.now() + offset * 864e5).toISOString();
+  assert(paymentClosedReason('PAYMENT_PENDING', day(3)) === null, `Unpaid order can be paid before the cutoff`);
+  assert(!!paymentClosedReason('PAYMENT_PENDING', day(-1)), `Unpaid order closes after the cutoff`);
+  assert(paymentClosedReason('PAYMENT_REJECTED', day(1)) === null, `Rejected payment can be corrected before pickup day`);
+  assert(!!paymentClosedReason('PAYMENT_REJECTED', day(-2)), `Rejected payment closes after pickup day`);
+  assert(!!paymentClosedReason('PAID_VERIFIED', day(3)), `Paid order takes no further payment`);
+
   // --- 7. Test Customer Authentication & Google Flow with Saved Password ---
   console.log('\n--- 7. Testing Customer Auth (Google Flow, Password Save & Order History) ---');
   const testCustomer = await createCustomerUser({
@@ -243,6 +257,26 @@ async function runTests() {
 
   const customerOrdersList = await getOrdersForCustomer(orderDoc.customer.email);
   assert(customerOrdersList.length > 0, `Retrieved customer order history successfully (${customerOrdersList.length} orders)`);
+
+  assert(await getAdminById(undefined as any) === null, `Missing admin id never matches the seeded admin`);
+
+  const owned = await saveOrder({ ...orderDoc, orderId: 'CC-000001', userId: testCustomer.id });
+  const mine = await getOrdersForCustomer(testCustomer.email, testCustomer.id);
+  assert(mine.length === 1 && mine[0].orderId === owned.orderId, `Orders are matched by account`);
+
+  // Firebase token verification, using a local key in place of Google's
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const loadCerts = async () => ({ k1: publicKey.export({ type: 'spki', format: 'pem' }) as string });
+  const idToken = (claims = {}, key = privateKey) => jwt.sign(
+    { email: 'a@college.edu', email_verified: true, sub: 'uid1', aud: 'proj', iss: 'https://securetoken.google.com/proj', ...claims },
+    key, { algorithm: 'RS256', keyid: 'k1', expiresIn: '1h' }
+  );
+  const accepts = (token: string) => verifyFirebaseIdToken(token, 'proj', loadCerts).then(() => true, () => false);
+  assert(await accepts(idToken()), `Valid Google token accepted`);
+  assert(!(await accepts(idToken({ aud: 'other' }))), `Google token for another project rejected`);
+  assert(!(await accepts(idToken({ email_verified: false }))), `Google token with unverified email rejected`);
+  assert(!(await accepts(idToken({}, generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey))), `Forged Google token rejected`);
+  assert(!(await accepts('')), `Missing Google token rejected`);
 
   // --- 8. Test Campus / College Directory CRUD & Selection ---
   console.log('\n--- 8. Testing Campus / College Directory CRUD & Student Selection ---');

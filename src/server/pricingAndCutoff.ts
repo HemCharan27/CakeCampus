@@ -66,6 +66,22 @@ export const checkPickupCutoff = (pickupDateStr: string): CutoffCheckResult => {
 };
 
 /**
+ * Why an existing order can't be paid for right now, or null if it can.
+ * Unpaid orders close at the normal cutoff. Rejected ones stay open until pickup day,
+ * because the customer may already have paid and only need to correct the proof.
+ */
+export const paymentClosedReason = (status: string, pickupDate: string | Date): string | null => {
+  const pickupDay = new Date(pickupDate).toISOString().slice(0, 10);
+  if (status === 'PAYMENT_PENDING') {
+    return checkPickupCutoff(pickupDay).isValid ? null : 'The 6:00 PM cutoff for this pickup date has passed, so this order can no longer be paid for. Please place a new order.';
+  }
+  if (status === 'PAYMENT_REJECTED') {
+    return pickupDay >= DateTime.now().setZone(IST_ZONE).toFormat('yyyy-MM-dd') ? null : 'The pickup date for this order has passed. Please contact us about your payment.';
+  }
+  return 'No payment is due for this order.';
+};
+
+/**
  * Server-side price calculation and option validation.
  * Prevents price tampering by resolving all prices from database snapshots.
  */
@@ -91,46 +107,37 @@ export const validateAndCalculateOrder = async (
     }
 
     const cake: CakeDocument | null = await getCakeById(item.cakeId);
-    if (!cake) {
+    if (!cake || cake.isAvailable === false) {
       throw new Error(`Cake with ID "${item.cakeId}" was not found or is unavailable.`);
     }
 
-    // 1. Validate Weight (case-insensitive with fallback)
-    const weightObj = cake.weights.find(w => w.key.trim().toLowerCase() === (item.weightKey || '').trim().toLowerCase()) 
-      || cake.weights[0];
-    const weightKey = weightObj?.key || item.weightKey || '1kg';
-    const weightPriceSnapshot = weightObj?.price || 500;
+    // A missing option is an error, not a fallback: silently swapping it would bake (and charge for) the wrong cake.
+    const findOption = <T extends { key: string }>(options: T[] | undefined, key: string | undefined): T => {
+      const wanted = String(key || '').trim().toLowerCase();
+      const found = options?.find(o => o.key.trim().toLowerCase() === wanted);
+      if (!found) throw new Error(`"${key || 'Option'}" is no longer available for ${cake.name}. Please remove it from your cart and add it again.`);
+      return found;
+    };
 
-    // 2. Validate Flavour (case-insensitive with fallback)
-    const flavourObj = cake.flavours?.find(f => f.key.trim().toLowerCase() === (item.flavourKey || '').trim().toLowerCase())
-      || cake.flavours?.[0]
-      || { key: 'Original', extra: 0 };
+    // 1. Validate Weight
+    const weightObj = findOption(cake.weights, item.weightKey);
+    const weightKey = weightObj.key;
+    const weightPriceSnapshot = weightObj.price;
+
+    // 2. Validate Flavour (items without flavour options are sold as "Original")
+    const flavourObj = cake.flavours?.length ? findOption(cake.flavours, item.flavourKey) : { key: 'Original', extra: 0 };
     const flavourKey = flavourObj.key;
     const flavourExtraSnapshot = flavourObj.extra || 0;
 
     // 3. Validate Toppings
-    let toppingsExtraSnapshot = 0;
-    const validToppingKeys: string[] = [];
-    const toppingKeys = item.toppingKeys || [];
-    for (const tKey of toppingKeys) {
-      const topObj = cake.toppings?.find(t => t.key.trim().toLowerCase() === tKey.trim().toLowerCase());
-      if (topObj) {
-        validToppingKeys.push(topObj.key);
-        toppingsExtraSnapshot += topObj.extra || 0;
-      }
-    }
+    const toppings = (item.toppingKeys || []).map(key => findOption(cake.toppings, key));
+    const validToppingKeys = toppings.map(t => t.key);
+    const toppingsExtraSnapshot = toppings.reduce((sum, t) => sum + (t.extra || 0), 0);
 
     // 4. Validate Add-ons
-    let addOnsExtraSnapshot = 0;
-    const validAddOnKeys: string[] = [];
-    const addOnKeys = item.addOnKeys || [];
-    for (const aKey of addOnKeys) {
-      const addObj = cake.addOns?.find(a => a.key.trim().toLowerCase() === aKey.trim().toLowerCase());
-      if (addObj) {
-        validAddOnKeys.push(addObj.key);
-        addOnsExtraSnapshot += addObj.extra || 0;
-      }
-    }
+    const addOns = (item.addOnKeys || []).map(key => findOption(cake.addOns, key));
+    const validAddOnKeys = addOns.map(a => a.key);
+    const addOnsExtraSnapshot = addOns.reduce((sum, a) => sum + (a.extra || 0), 0);
 
     // Unit Price = weight + flavour extra + toppings extra + add-ons extra
     const unitPrice = weightPriceSnapshot + flavourExtraSnapshot + toppingsExtraSnapshot + addOnsExtraSnapshot;

@@ -7,10 +7,11 @@ const CAKE_CATS = ['All', 'Fruit Pastries', 'Chocolate', 'Classic', 'Premium', '
 const BISC_CATS = ['All', 'Butter', 'Chocolate', 'Nutty', 'Traditional', 'Healthy'];
 
 export const CakesCatalogScreen: React.FC = () => {
-  const { cakes, isLoadingCakes, searchQuery, setSearchQuery, selectedCategory, setSelectedCategory, setSelectedCake, setCurrentScreen } = useApp();
-  const [activeSection, setActiveSection] = useState<'cakes' | 'biscuits'>('cakes');
+  const { cakes: allCakes, catalogSection: activeSection, setCatalogSection: setActiveSection, isLoadingCakes, searchQuery, setSearchQuery, selectedCategory, setSelectedCategory, setSelectedCake, setCurrentScreen } = useApp();
   const [dietaryFilter, setDietaryFilter] = useState<'all' | 'eggless' | 'egg'>('all');
 
+  // The admin screen loads hidden items into the same list
+  const cakes = allCakes.filter(c => c.isAvailable !== false);
   const cakeCount = cakes.filter(c => (c.itemType || 'cake') === 'cake').length;
   const biscuitCount = cakes.filter(c => c.itemType === 'biscuit').length;
   const currentCats = activeSection === 'cakes' ? CAKE_CATS : BISC_CATS;

@@ -21,7 +21,9 @@ const DripDrop: React.FC<{ delay?: string; left?: string; color?: string }> = ({
 );
 
 export const HomeScreen: React.FC = () => {
-  const { setCurrentScreen, cakes, setSelectedCake } = useApp();
+  const { setCurrentScreen, cakes: allCakes, setSelectedCake, selectedCollege } = useApp();
+  const pickupPoint = selectedCollege?.pickupPoint || 'CakeCampus Point';
+  const cakes = allCakes.filter(c => c.isAvailable !== false);
 
   return (
     <div className="pb-24">
@@ -51,7 +53,7 @@ export const HomeScreen: React.FC = () => {
 
             <p className="text-base sm:text-lg text-amber-200/85 max-w-2xl leading-relaxed">
               Handcrafted bakery treats pre-ordered online and ready for fast, hassle-free pickup at{' '}
-              <strong className="text-amber-300 font-bold">CakeCampus Point</strong>.
+              <strong className="text-amber-300 font-bold">{pickupPoint}</strong>.
             </p>
 
             <div className="pt-1 w-full sm:w-auto">
@@ -76,7 +78,7 @@ export const HomeScreen: React.FC = () => {
                     <span className="text-[10px] bg-amber-400/20 text-amber-300 font-black px-2.5 py-0.5 rounded-full border border-amber-400/30">Campus Rule</span>
                   </div>
                   <p className="text-xs text-amber-100/75 leading-normal">
-                    Orders close at 6 PM for next-day pickup at <strong className="text-amber-300">CakeCampus Point</strong>.
+                    Orders close at 6 PM for next-day pickup at <strong className="text-amber-300">{pickupPoint}</strong>.
                   </p>
                 </div>
               </div>
@@ -194,7 +196,7 @@ export const HomeScreen: React.FC = () => {
             {[
               { n: '1', title: 'Choose Cake & Add-ons', desc: 'Select size, flavour, toppings, candles, and optional custom message.' },
               { n: '2', title: 'Order Before 6 PM', desc: 'Place your order by 6:00 PM the day before pickup. Pay by UPI and submit your UTR.' },
-              { n: '3', title: 'Pick Up on Campus', desc: 'Show your Order ID at CakeCampus Point on your chosen date to collect your box!' },
+              { n: '3', title: 'Pick Up on Campus', desc: `Show your Order ID at ${pickupPoint} on your chosen date to collect your box!` },
             ].map(s => (
               <div key={s.n} className="bg-[#2D160D]/80 p-6 rounded-2xl border border-[#5C2D14]/20 shadow-md space-y-2.5 hover:border-[#5C2D14]/50 transition-colors">
                 <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#5C2D14] to-[#3B1C0D] text-white font-black flex items-center justify-center text-sm shadow-md">{s.n}</div>

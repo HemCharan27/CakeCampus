@@ -31,13 +31,20 @@ export const CheckoutScreen: React.FC = () => {
     setLastCreatedOrder, 
     clearCart,
     customerUser,
+    customerToken,
     selectedCollege,
     setIsAuthModalOpen,
-    setAuthModalMode
+    setAuthModalMode,
+    resumePayment,
+    setResumePayment
   } = useApp();
 
-  const [step, setStep] = useState<'details' | 'payment'>('details');
-  const [createdOrder, setCreatedOrder] = useState<any>(null);
+  const [step, setStep] = useState<'details' | 'payment'>(resumePayment ? 'payment' : 'details');
+  const [createdOrder, setCreatedOrder] = useState<any>(resumePayment);
+  const [isResuming] = useState(!!resumePayment);
+
+  // Used once: the next visit to checkout should start from the cart
+  useEffect(() => setResumePayment(null), []);
 
   const calculateEarliestPickupDate = () => {
     const nowIST = DateTime.now().setZone(IST_ZONE);
@@ -225,7 +232,10 @@ export const CheckoutScreen: React.FC = () => {
 
       const createRes = await fetch(`${API_BASE}/api/orders`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(customerToken ? { 'Authorization': `Bearer ${customerToken}` } : {})
+        },
         body: JSON.stringify(orderPayload)
       });
 
@@ -281,7 +291,10 @@ export const CheckoutScreen: React.FC = () => {
 
       const res = await fetch(`${API_BASE}/api/orders/${orderId}/payment-proof`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(customerToken ? { 'Authorization': `Bearer ${customerToken}` } : {})
+        },
         body: JSON.stringify({
           utr: upiUtr.trim(),
           screenshotUrl
@@ -295,7 +308,7 @@ export const CheckoutScreen: React.FC = () => {
 
       const finalOrder = data.order || createdOrder.order || { orderId, totalAmount: localGrandTotal, status: 'PAYMENT_SUBMITTED' };
       setLastCreatedOrder(finalOrder);
-      clearCart();
+      if (!isResuming) clearCart(); // when resuming, the cart holds something else
       setIsLoading(false);
       setCurrentScreen('success');
     } catch (err: any) {
@@ -320,11 +333,11 @@ export const CheckoutScreen: React.FC = () => {
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 pb-32 space-y-6">
       {/* Back button */}
       <button
-        onClick={() => step === 'payment' ? setStep('details') : setCurrentScreen('cart')}
+        onClick={() => isResuming ? setCurrentScreen('track') : step === 'payment' ? setStep('details') : setCurrentScreen('cart')}
         className="inline-flex items-center gap-1.5 text-xs font-bold text-[#7C5542] hover:text-[#1A0A04] transition-colors cursor-pointer"
       >
         <ArrowLeft className="w-4 h-4" />
-        <span>{step === 'payment' ? 'Back to Order Details' : 'Back to Cart'}</span>
+        <span>{isResuming ? 'Back to My Orders' : step === 'payment' ? 'Back to Order Details' : 'Back to Cart'}</span>
       </button>
 
       <div className="border-b border-[#5C2D14]/15 pb-3">
@@ -366,9 +379,9 @@ export const CheckoutScreen: React.FC = () => {
                 </span>
               </div>
               <div className="bg-[#F5EDE4] p-3.5 rounded-xl border border-[#5C2D14]/20">
-                <p className="text-sm font-bold text-[#1A0A04]">CakeCampus Point</p>
+                <p className="text-sm font-bold text-[#1A0A04]">{selectedCollege?.pickupPoint || 'CakeCampus Point'}</p>
                 <p className="text-xs text-[#7C5542] mt-0.5">
-                  Central Campus • Student Activity Center Hub (Ground Floor)
+                  {selectedCollege?.name || customerUser?.college || 'Your campus'}
                 </p>
               </div>
             </div>
@@ -559,7 +572,7 @@ export const CheckoutScreen: React.FC = () => {
                 <span>Campus Secure Pre-Order</span>
               </div>
               <p className="text-[10px] text-[#7C5542]">
-                Pickup date is locked and scheduled fresh for CakeCampus Point.
+                Pickup date is locked and scheduled fresh for {selectedCollege?.pickupPoint || 'CakeCampus Point'}.
               </p>
             </div>
 
@@ -587,6 +600,12 @@ export const CheckoutScreen: React.FC = () => {
 
       {step === 'payment' && (
         <form onSubmit={handlePaymentSubmit} className="max-w-2xl mx-auto space-y-6">
+          {createdOrder?.status === 'PAYMENT_REJECTED' && (
+            <div className="bg-amber-50 p-3.5 rounded-xl border border-amber-300 text-xs text-amber-950 leading-relaxed">
+              <strong>Payment rejected:</strong> {createdOrder.order?.payment?.rejectionReason || 'Payment could not be verified.'}
+              <p className="mt-1">If the money has already left your account, <strong>don't pay again</strong>. Just enter the correct reference number and screenshot below.</p>
+            </div>
+          )}
           <div className="bg-[#FFF8EE] p-6 rounded-3xl border-2 border-[#5C2D14]/30 shadow-sm space-y-6">
             <div className="text-center space-y-2">
               <h2 className="text-xl font-black text-[#1A0A04] flex items-center justify-center gap-2">

@@ -134,6 +134,7 @@ export interface OrderDocument {
   _id?: string;
   id?: string;
   orderId: string; // human-friendly unique e.g. "CC-000123"
+  userId?: string; // account that placed the order, if signed in
   customer: CustomerDetails;
   college?: string;
   cakeMessage?: string;

@@ -20,13 +20,14 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { CanonicalOrderStatus, OrderData } from '../../types';
+import { API_BASE } from '../../config';
 
 const STATUS_STEPS: { key: CanonicalOrderStatus; label: string; desc: string; icon: any }[] = [
   { key: 'PAYMENT_PENDING', label: 'Payment Pending', desc: 'Waiting for UPI payment & UTR submission', icon: CreditCard },
   { key: 'PAYMENT_SUBMITTED', label: 'Payment Submitted', desc: 'UTR submitted — awaiting admin verification', icon: Clock },
   { key: 'PAID_VERIFIED', label: 'Payment Verified', desc: 'Payment confirmed — order scheduled with baker', icon: CheckCircle2 },
   { key: 'PREPARING', label: 'Preparing Fresh', desc: 'Artisanal cake is being baked & frosted', icon: ChefHat },
-  { key: 'READY_FOR_PICKUP', label: 'Ready for Pickup', desc: 'Waiting at CakeCampus Point', icon: PackageCheck },
+  { key: 'READY_FOR_PICKUP', label: 'Ready for Pickup', desc: 'Waiting at your pickup point', icon: PackageCheck },
   { key: 'COMPLETED', label: 'Completed', desc: 'Cake picked up by student', icon: PartyPopper },
 ];
 
@@ -38,7 +39,9 @@ export const OrderTrackScreen: React.FC = () => {
     fetchCustomerOrders,
     setIsAuthModalOpen,
     setAuthModalMode,
-    trackingOrderId
+    trackingOrderId,
+    setTrackingOrderId,
+    setResumePayment
   } = useApp();
 
   const [isLoading, setIsLoading] = useState(false);
@@ -64,6 +67,25 @@ export const OrderTrackScreen: React.FC = () => {
   const getStepIndex = (status: CanonicalOrderStatus): number => {
     if (status === 'CANCELLED') return -1;
     return STATUS_STEPS.findIndex(s => s.key === status);
+  };
+
+  const [payError, setPayError] = useState<{ orderId: string; message: string } | null>(null);
+  const [isOpeningPayment, setIsOpeningPayment] = useState(false);
+
+  const handlePay = async (order: OrderData) => {
+    setPayError(null);
+    setIsOpeningPayment(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/orders/${order.orderId}/payment`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not open payment. Please try again.');
+      setTrackingOrderId(order.orderId); // so coming back shows this order
+      setResumePayment({ ...data, order });
+      setCurrentScreen('checkout');
+    } catch (err: any) {
+      setPayError({ orderId: order.orderId, message: err.message });
+      setIsOpeningPayment(false);
+    }
   };
 
   // Selected Order Object
@@ -218,12 +240,16 @@ export const OrderTrackScreen: React.FC = () => {
               </div>
 
               {/* Status Timeline */}
-              {activeOrder.status === 'CANCELLED' ? (
+              {activeOrder.status === 'CANCELLED' || activeOrder.status === 'PAYMENT_REJECTED' ? (
                 <div className="bg-[#5C2D14]/10 border border-[#5C2D14]/25 p-4 rounded-2xl flex items-center gap-3 text-[#1A0A04]">
                   <XCircle className="w-6 h-6 text-[#5C2D14] shrink-0" />
                   <div>
-                    <h3 className="font-bold text-sm">Order Cancelled</h3>
-                    <p className="text-xs text-[#7C5542]">This pre-order was cancelled by administration.</p>
+                    <h3 className="font-bold text-sm">{activeOrder.status === 'CANCELLED' ? 'Order Cancelled' : 'Payment Rejected'}</h3>
+                    <p className="text-xs text-[#7C5542]">
+                      {activeOrder.status === 'CANCELLED'
+                        ? 'This pre-order was cancelled by administration.'
+                        : `${activeOrder.payment?.rejectionReason || 'Payment could not be verified.'} You can submit corrected payment details below.`}
+                    </p>
                   </div>
                 </div>
               ) : (
@@ -265,6 +291,22 @@ export const OrderTrackScreen: React.FC = () => {
                     Current Status: <strong className="text-[#5C2D14]">{STATUS_STEPS[currentStepIdx]?.label || activeOrder.status}</strong>
                     <p className="text-[11px] text-[#7C5542] mt-0.5">{STATUS_STEPS[currentStepIdx]?.desc}</p>
                   </div>
+                </div>
+              )}
+
+              {(activeOrder.status === 'PAYMENT_PENDING' || activeOrder.status === 'PAYMENT_REJECTED') && (
+                <div className="space-y-2">
+                  <button
+                    onClick={() => handlePay(activeOrder)}
+                    disabled={isOpeningPayment}
+                    className="w-full py-3 rounded-xl bg-gradient-to-r from-[#5C2D14] to-[#3B1C0D] text-white font-black text-xs shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  >
+                    {isOpeningPayment ? <Loader2 className="w-4 h-4 animate-spin" /> : <CreditCard className="w-4 h-4" />}
+                    <span>{activeOrder.status === 'PAYMENT_PENDING' ? 'Complete Payment' : 'Resubmit Payment'}</span>
+                  </button>
+                  {payError?.orderId === activeOrder.orderId && (
+                    <p role="alert" className="text-xs font-semibold text-red-700 text-center">{payError.message}</p>
+                  )}
                 </div>
               )}
             </div>

@@ -72,8 +72,8 @@ export const SuccessScreen: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
           <div className="bg-[#F5EDE4] p-3.5 rounded-xl border border-[#5C2D14]/15 space-y-1">
             <span className="text-[#7C5542] font-medium">Pickup Point</span>
-            <p className="font-bold text-[#1A0A04] text-sm">CakeCampus Point</p>
-            <p className="text-[11px] text-[#7C5542]">Student Activity Center Ground Floor</p>
+            <p className="font-bold text-[#1A0A04] text-sm">{lastCreatedOrder.pickupPoint || 'CakeCampus Point'}</p>
+            <p className="text-[11px] text-[#7C5542]">{lastCreatedOrder.college || 'Your campus'}</p>
           </div>
           <div className="bg-[#F5EDE4] p-3.5 rounded-xl border border-[#5C2D14]/15 space-y-1">
             <span className="text-[#7C5542] font-medium">Scheduled Date</span>
@@ -84,7 +84,7 @@ export const SuccessScreen: React.FC = () => {
         <div className="bg-[#5C2D14]/10 p-3.5 rounded-xl border border-[#5C2D14]/25 text-xs space-y-1">
           <p className="font-bold text-[#1A0A04]">What to bring for collection:</p>
           <p className="text-[11px] text-[#7C5542] leading-relaxed">
-            Show your Order ID <strong className="font-mono text-[#5C2D14]">{lastCreatedOrder.orderId}</strong> or your roll number <strong className="text-[#1A0A04]">{lastCreatedOrder.customer.rollNumber}</strong> at CakeCampus Point counter.
+            Show your Order ID <strong className="font-mono text-[#5C2D14]">{lastCreatedOrder.orderId}</strong> or your roll number <strong className="text-[#1A0A04]">{lastCreatedOrder.customer.rollNumber}</strong> at {lastCreatedOrder.pickupPoint || 'CakeCampus Point'}.
           </p>
         </div>
       </div>

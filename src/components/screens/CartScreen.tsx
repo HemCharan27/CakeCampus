@@ -3,7 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { ShoppingBag, Trash2, Plus, Minus, ArrowRight, ArrowLeft, MapPin, Clock, ShieldCheck } from 'lucide-react';
 
 export const CartScreen: React.FC = () => {
-  const { cart, updateCartQty, removeFromCart, clearCart, itemsTotal, deliveryCharge, grandTotal, setCurrentScreen } = useApp();
+  const { cart, updateCartQty, removeFromCart, clearCart, itemsTotal, deliveryCharge, grandTotal, setCurrentScreen, selectedCollege } = useApp();
 
   if (cart.length === 0) {
     return (
@@ -97,7 +97,7 @@ export const CartScreen: React.FC = () => {
           </div>
           <div className="bg-[#F5EDE4] p-3.5 rounded-xl border border-[#5C2D14]/15 space-y-2 text-xs">
             <div className="flex items-center gap-1.5 font-bold text-[#1A0A04]"><MapPin className="w-3.5 h-3.5 text-[#5C2D14]" /><span>Fixed Pickup Point</span></div>
-            <p className="text-[11px] text-[#7C5542] leading-relaxed">All orders are prepared fresh for collection at <strong>CakeCampus Point</strong>.</p>
+            <p className="text-[11px] text-[#7C5542] leading-relaxed">All orders are prepared fresh for collection at <strong>{selectedCollege?.pickupPoint || 'CakeCampus Point'}</strong>.</p>
             <div className="flex items-center gap-1.5 text-[11px] text-[#7C5542]"><Clock className="w-3 h-3 text-[#5C2D14]" /><span>Cutoff: Order by 6:00 PM previous day</span></div>
           </div>
           <button

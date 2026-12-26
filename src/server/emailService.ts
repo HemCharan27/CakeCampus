@@ -166,7 +166,7 @@ export const sendPaymentConfirmationEmails = async (
   const customerSent = await sendMail(order.customer.email, `🎉 Order Confirmed #${order.orderId} - CakeCampus (${pickupDate})`, customerHtml);
   const adminSent = await sendMail(adminAddr(), `[Verified Order] #${order.orderId} - ₹${order.totalAmount} by ${order.customer.name}`, adminHtml);
 
-  sentEmailOrders.add(order.orderId);
+  if (customerSent) sentEmailOrders.add(order.orderId);
   return { customerSent, adminSent };
 };
 

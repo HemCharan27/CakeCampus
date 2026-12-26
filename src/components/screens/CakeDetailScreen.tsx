@@ -15,7 +15,7 @@ import {
 import { DietaryBadge } from '../common/DietaryBadge';
 
 export const CakeDetailScreen: React.FC = () => {
-  const { selectedCake, setCurrentScreen, addToCart, cart, formatPrice } = useApp();
+  const { selectedCake, setCurrentScreen, addToCart, cart, selectedCollege } = useApp();
 
   const [selectedWeightKey, setSelectedWeightKey] = useState<string>(
     selectedCake?.weights[0]?.key || '1kg'
@@ -222,7 +222,7 @@ export const CakeDetailScreen: React.FC = () => {
               </div>
               <div className="flex items-center gap-1.5">
                 <MapPin className="w-3.5 h-3.5 text-[#5C2D14]" />
-                <span>Pickup: <strong>CakeCampus Point</strong></span>
+                <span>Pickup: <strong>{selectedCollege?.pickupPoint || 'CakeCampus Point'}</strong></span>
               </div>
             </div>
           </div>

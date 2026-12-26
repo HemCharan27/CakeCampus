@@ -28,11 +28,9 @@ const AppContent: React.FC = () => {
     authModalMode
   } = useApp();
 
-  // Scroll to top + trigger page-enter animation on every screen change
-  const [pageKey, setPageKey] = React.useState(0);
+  // Scroll to top on every screen change
   React.useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-    setPageKey(k => k + 1);
   }, [currentScreen]);
 
   if (currentScreen === 'admin') {
@@ -69,7 +67,7 @@ const AppContent: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#F5EDE4] text-[#1C0D08] flex flex-col font-sans selection:bg-yellow-100 selection:text-amber-950">
       <Header />
-      <main key={pageKey} className="flex-1 page-enter">
+      <main key={currentScreen} className="flex-1 page-enter">
         {renderScreen()}
       </main>
       <BottomNav />

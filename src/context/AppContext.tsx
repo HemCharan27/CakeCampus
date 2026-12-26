@@ -19,6 +19,8 @@ interface AppContextType {
   setSearchQuery: (q: string) => void;
   selectedCategory: string;
   setSelectedCategory: (cat: string) => void;
+  catalogSection: 'cakes' | 'biscuits';
+  setCatalogSection: (section: 'cakes' | 'biscuits') => void;
   fetchCakes: (includeHidden?: boolean) => Promise<void>;
 
   // Cart
@@ -36,6 +38,8 @@ interface AppContextType {
   setLastCreatedOrder: (order: OrderData | null) => void;
   trackingOrderId: string;
   setTrackingOrderId: (id: string) => void;
+  resumePayment: any; // payment details of an existing order, for CheckoutScreen to open on
+  setResumePayment: (payment: any) => void;
   trackingPhoneOrEmail: string;
   setTrackingPhoneOrEmail: (val: string) => void;
 
@@ -54,7 +58,7 @@ interface AppContextType {
   authModalMode: 'login' | 'register' | 'google';
   setAuthModalMode: (mode: 'login' | 'register' | 'google') => void;
   loginCustomer: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
-  loginWithGoogle: (data: { name: string; email: string; googleId?: string; avatarUrl?: string; password?: string; phone?: string; rollNumber?: string }) => Promise<{ success: boolean; error?: string }>;
+  loginWithGoogle: (idToken: string) => Promise<{ success: boolean; error?: string }>;
   registerCustomer: (data: { name: string; email: string; password: string; phone?: string; rollNumber?: string }) => Promise<{ success: boolean; error?: string }>;
   logoutCustomer: () => Promise<void>;
   updateCustomerProfile: (updates: { name?: string; phone?: string; rollNumber?: string; password?: string }) => Promise<{ success: boolean; error?: string }>;
@@ -85,17 +89,19 @@ const ADMIN_TOKEN_KEY = 'cakecampus_admin_token_v2';
 const CUSTOMER_TOKEN_KEY = 'cakecampus_customer_token_v2';
 const COLLEGE_STORAGE_KEY = 'cakecampus_selected_college_v2';
 
-const getInitialScreen = (): ScreenType => {
+const PATH_SCREENS: ScreenType[] = ['admin', 'catalog', 'cart', 'checkout', 'success', 'track', 'about', 'contact', 'college-select', 'cake-detail'];
+
+const getScreenFromLocation = (): ScreenType => {
   if (typeof window === 'undefined') return 'home';
   const path = window.location.pathname.toLowerCase();
   const hash = window.location.hash.toLowerCase();
-  if (path === '/admin' || hash === '#admin') return 'admin';
-  if (path === '/catalog' || hash === '#catalog') return 'catalog';
-  if (path === '/cart' || hash === '#cart') return 'cart';
-  if (path === '/checkout' || hash === '#checkout') return 'checkout';
-  if (path === '/success' || hash === '#success') return 'success';
-  if (path === '/track' || hash === '#track') return 'track';
-  return 'home';
+  return PATH_SCREENS.find(s => path === `/${s}` || hash === `#${s}`) || 'home';
+};
+
+// The selected cake isn't in the URL, so a fresh load of /cake-detail can't know which cake to show
+const getInitialScreen = (): ScreenType => {
+  const screen = getScreenFromLocation();
+  return screen === 'cake-detail' ? 'catalog' : screen;
 };
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -106,6 +112,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
+  const [catalogSection, setCatalogSection] = useState<'cakes' | 'biscuits'>('cakes');
 
   // College / Campus State
   const [colleges, setColleges] = useState<CollegeItem[]>([]);
@@ -135,15 +142,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (typeof window !== 'undefined') {
         window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
       }
-      const path = window.location.pathname.toLowerCase();
-      const hash = window.location.hash.toLowerCase();
-      if (path === '/admin' || hash === '#admin') setCurrentScreenState('admin');
-      else if (path === '/catalog' || hash === '#catalog') setCurrentScreenState('catalog');
-      else if (path === '/cart' || hash === '#cart') setCurrentScreenState('cart');
-      else if (path === '/checkout' || hash === '#checkout') setCurrentScreenState('checkout');
-      else if (path === '/success' || hash === '#success') setCurrentScreenState('success');
-      else if (path === '/track' || hash === '#track') setCurrentScreenState('track');
-      else setCurrentScreenState('home');
+      setCurrentScreenState(getScreenFromLocation());
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -186,6 +185,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   const [trackingOrderId, setTrackingOrderId] = useState('');
+  const [resumePayment, setResumePayment] = useState<any>(null);
   const [trackingPhoneOrEmail, setTrackingPhoneOrEmail] = useState('');
 
   // Admin Auth State
@@ -216,9 +216,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (customerUser?.college) {
       // Find matching college or set fallback item
       setSelectedCollegeState((prev: CollegeItem | null) => {
-        if (prev?.name === customerUser.college) return prev;
+        // Prefer the live record: a cached or placeholder one can carry the wrong pickup point
         const matched = colleges.find((c: CollegeItem) => c.name.toLowerCase() === customerUser.college?.toLowerCase());
-        return matched || { id: 'col-user', name: customerUser.college!, code: customerUser.college!, pickupPoint: 'CakeCampus Point', isActive: true };
+        if (matched) return matched;
+        if (prev?.name === customerUser.college) return prev;
+        return { id: 'col-user', name: customerUser.college!, code: customerUser.college!, pickupPoint: 'CakeCampus Point', isActive: true };
       });
     }
   }, [customerUser?.college, colleges]);
@@ -274,9 +276,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const res = await fetch(`${API_BASE}/api/cakes${includeHidden ? '?all=true' : ''}`);
       if (res.ok) {
         const data = await res.json();
-        if (Array.isArray(data) && data.length > 0) {
+        if (Array.isArray(data)) {
           setCakes(data);
-          if (!selectedCake) {
+          if (!selectedCake && data.length > 0) {
             setSelectedCake(data[0]);
           }
         }
@@ -370,11 +372,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const data = await res.json();
         setAdminUser(data.admin);
         return true;
-      } else {
+      }
+      // Only a rejected token ends the session; a server hiccup shouldn't sign anyone out
+      if (res.status === 401) {
         setAdminToken(null);
         setAdminUser(null);
-        return false;
       }
+      return false;
     } catch {
       return false;
     }
@@ -452,12 +456,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setCustomerUser(data.user);
         setCustomerToken(token);
         return true;
-      } else {
+      }
+      if (res.status === 401) {
         setCustomerToken(null);
         setCustomerUser(null);
         localStorage.removeItem(CUSTOMER_TOKEN_KEY);
-        return false;
       }
+      return false;
     } catch {
       return false;
     }
@@ -474,20 +479,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const unsubscribe = onAuthStateChanged(firebaseAuth, async (firebaseUser) => {
       if (firebaseUser && !customerToken) {
         // Firebase has a session but backend doesn't — sync it
-        const res = await fetch(`${API_BASE}/api/auth/google`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            email: firebaseUser.email,
-            name: firebaseUser.displayName || 'Student',
-            googleId: firebaseUser.uid,
-            avatarUrl: firebaseUser.photoURL || '',
-          })
-        });
-        const data = await res.json();
-        if (res.ok && data.success) {
-          setCustomerToken(data.token);
-          setCustomerUser(data.user);
+        try {
+          await loginWithGoogle(await firebaseUser.getIdToken());
+        } catch (err) {
+          console.warn('Could not restore Google session:', err);
         }
       }
     });
@@ -520,20 +515,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const loginWithGoogle = async (data: {
-    name: string;
-    email: string;
-    googleId?: string;
-    avatarUrl?: string;
-    password?: string;
-    phone?: string;
-    rollNumber?: string;
-  }): Promise<{ success: boolean; error?: string }> => {
+  const loginWithGoogle = async (idToken: string): Promise<{ success: boolean; error?: string }> => {
     try {
       const res = await fetch(`${API_BASE}/api/auth/google`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
+        body: JSON.stringify({ idToken })
       });
       const resData = await res.json();
       if (!res.ok || !resData.success) {
@@ -574,10 +561,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const logoutCustomer = async () => {
     try {
-      await fetch(`${API_BASE}/api/auth/logout`, { method: 'POST' });
+      // Firebase first: if it stays signed in, the session listener logs the user straight back in
       if (firebaseAuth) {
         await firebaseSignOut(firebaseAuth);
       }
+      await fetch(`${API_BASE}/api/auth/logout`, { method: 'POST' });
     } catch (err) {
       console.warn('Logout network error:', err);
     }
@@ -734,6 +722,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setSearchQuery,
         selectedCategory,
         setSelectedCategory,
+        catalogSection,
+        setCatalogSection,
         fetchCakes,
         cart,
         addToCart,
@@ -747,6 +737,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setLastCreatedOrder,
         trackingOrderId,
         setTrackingOrderId,
+        resumePayment,
+        setResumePayment,
         trackingPhoneOrEmail,
         setTrackingPhoneOrEmail,
         adminToken,

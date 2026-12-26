@@ -34,7 +34,7 @@
    - Students can track their order lifecycle using their **Order ID** (`CC-XXXXXX`) and phone number or email.
    - Canonical status workflow: `PAYMENT_PENDING` → `PAYMENT_SUBMITTED` → `PAID_VERIFIED` → `PREPARING` → `READY_FOR_PICKUP` → `COMPLETED` (or `CANCELLED`).
 10. **Password-Protected Admin Portal**:
-    - Accessible at `/admin` with single admin password (default: `admin123`).
+    - Accessible at `/admin` with the admin account's email and password.
     - Real-time order status updates that automatically mirror back to Notion.
 
 ---
@@ -93,7 +93,9 @@ npm run test:e2e
 
 For the current deployment, set these build/runtime environment variables in Render:
 
-- Backend service: `FRONTEND_URL=https://cakecampus.onrender.com`
+- Backend service: `FRONTEND_URL=<frontend address>` (only needed if it isn't https://cake-campus.vercel.app)
+- Backend service: `FIREBASE_PROJECT_ID=<your Firebase project ID>` (required for Google Sign-In)
+- Backend service: `JWT_SECRET` (without it, users are signed out on every restart)
 - Frontend service: `VITE_API_URL=https://cakecampus.onrender.com`
 
 Because Vite embeds `VITE_API_URL` at build time, redeploy the frontend after
@@ -107,7 +109,6 @@ normalizes that suffix automatically.
 - `GET /api/cakes` — Fetch list of available cakes with options & prices
 - `GET /api/cakes/:id` — Fetch details for a specific cake
 - `POST /api/orders` — Create a `PAYMENT_PENDING` order + UPI instructions + Notion row
-- `POST /api/uploads/payment-proof` — Store an optional payment screenshot and return its URL
 - `POST /api/orders/:orderId/payment-proof` — Submit UTR and optional screenshot URL
 - `PATCH /api/admin/orders/:orderId/verify-payment` — Admin verify or reject payment
 - `PATCH /api/admin/settings/delivery-charge` — Update the configurable delivery charge

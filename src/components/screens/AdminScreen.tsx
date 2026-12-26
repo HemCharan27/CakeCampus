@@ -368,6 +368,7 @@ export const AdminScreen: React.FC = () => {
   };
 
   useEffect(() => {
+    setSelectedOrderIds([]); // don't leave orders selected for deletion once a filter hides them
     if (adminToken && adminUser) {
       fetchOrders();
       fetchSettings();
@@ -653,10 +654,15 @@ export const AdminScreen: React.FC = () => {
         setIsAddCakeOpen(false);
         setNewCakeName('');
         setNewCakeDescription('');
+        setNewCakeImages([]);
         fetchCakes(true);
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        alert(errData.error || 'Failed to create item.');
       }
     } catch (err) {
       console.error('Create item error:', err);
+      alert('Network error while creating item.');
     }
   };
 
@@ -705,7 +711,8 @@ export const AdminScreen: React.FC = () => {
           setEditSuccessMsg(null);
         }, 1200);
       } else {
-        alert('Failed to save item changes.');
+        const errData = await res.json().catch(() => ({}));
+        alert(errData.error || 'Failed to save item changes.');
       }
     } catch (err) {
       console.error('Save cake edit error:', err);
@@ -1308,7 +1315,11 @@ export const AdminScreen: React.FC = () => {
                   <label className="text-xs font-semibold text-[#7C5542]">Item Type</label>
                   <select
                     value={newCakeItemType}
-                    onChange={(e) => setNewCakeItemType(e.target.value as 'cake' | 'biscuit')}
+                    onChange={(e) => {
+                      const type = e.target.value as 'cake' | 'biscuit';
+                      setNewCakeItemType(type);
+                      setNewCakeCategory(type === 'cake' ? 'Fruit Pastries' : 'Butter'); // each type has its own categories
+                    }}
                     className="w-full px-3 py-2 rounded-xl bg-[#F5EDE4] border border-[#5C2D14]/20 text-xs font-bold"
                   >
                     <option value="cake">🎂 Cake</option>

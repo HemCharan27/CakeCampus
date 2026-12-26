@@ -29,7 +29,7 @@ export const LIMITS = {
 const PATTERNS = {
   email:      /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
   phone:      /^\d{10}$/,
-  name:       /^[a-zA-Z\s'.,\-]+$/,
+  name:       /^[\p{L}\p{M}\s'.,\-]+$/u,
   rollNumber: /^[A-Za-z0-9\-\/]+$/,
   utr:        /^[A-Za-z0-9]+$/,
   orderId:    /^CC-\d{6}$/,
@@ -132,7 +132,7 @@ export function validateCakeMessage(raw: unknown): VResult {
 }
 
 export function validateUtr(raw: unknown): VResult {
-  const v = sanitize(raw);
+  const v = sanitize(raw).toUpperCase();
   if (!v) return err('UTR / Transaction ID is required.');
   if (v.length < LIMITS.utr.min) return err(`UTR must be at least ${LIMITS.utr.min} characters.`);
   if (v.length > LIMITS.utr.max) return err(`UTR must be at most ${LIMITS.utr.max} characters.`);
@@ -238,6 +238,7 @@ export function validateWeightArray(
     if (required) return err('Weights array is required.');
     return ok([]);
   }
+  if (required && arr.length === 0) return err('At least one weight option is required.');
   if (arr.length > 20) return err('Too many weight options (max 20).');
   const cleaned: { key: string; price: number }[] = [];
   for (let i = 0; i < arr.length; i++) {

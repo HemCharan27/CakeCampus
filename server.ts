@@ -36,22 +36,25 @@ import {
   createCollegeInDb,
   deleteCollegeInDb
 } from './src/server/models';
-import { checkPickupCutoff, validateAndCalculateOrder } from './src/server/pricingAndCutoff';
+import { paymentClosedReason, checkPickupCutoff, validateAndCalculateOrder } from './src/server/pricingAndCutoff';
 import { createNotionOrderRow, updateNotionOrderStatus } from './src/server/notionService';
 import { appendToGoogleSheet } from './src/server/googleSheetsService';
-import { sendPaymentConfirmationEmails, sendOrderCreatedEmail } from './src/server/emailService';
-import { OrderDocument, OrderStatus, AdminDocument, CustomerUserDocument } from './src/server/types';
+import { sendPaymentConfirmationEmails } from './src/server/emailService';
+import { verifyFirebaseIdToken } from './src/server/firebaseAuth';
+import { OrderDocument, OrderStatus, AdminDocument, CakeDocument, CustomerUserDocument } from './src/server/types';
 import {
   sanitize, getError, validateEmail, validatePassword, validateName, validatePhone,
   validateRollNumber, validateCollege, validateCakeMessage, validateUtr,
   validateOrderId, validateDate, validateUrl, validateSafeText,
   validateCollegeCode, validateUpiId, validatePrice,
-  validateOptionArray, validateWeightArray
+  validateOptionArray, validateWeightArray, VResult
 } from './src/server/validation';
 
 const app = express();
 const port = Number(process.env.PORT || process.env.API_PORT || 4000);
-const JWT_SECRET = process.env.JWT_SECRET || 'cakecampus_secret_key_2026_campus_auth';
+// Without a configured secret, use a random one: sessions reset on restart, but tokens can't be forged.
+const JWT_SECRET = process.env.JWT_SECRET || crypto.randomBytes(64).toString('hex');
+if (!process.env.JWT_SECRET) console.warn('⚠️ JWT_SECRET is not set. Users will be signed out whenever the server restarts.');
 
 // Extend Express Request types for admin and customer auth
 declare global {
@@ -64,20 +67,14 @@ declare global {
 }
 
 // Middleware
-const allowedOrigins = [process.env.FRONTEND_URL, process.env.APP_URL]
+// The deployed frontend is always allowed, so a missing env var on the host can't take the live site down
+const allowedOrigins = ['https://cake-campus.vercel.app', process.env.FRONTEND_URL, process.env.APP_URL]
   .map((url) => url?.trim().replace(/\/$/, ''))
   .filter((url): url is string => Boolean(url));
 
 app.use(cors({
-  origin: allowedOrigins.length
-    ? (origin, callback) => {
-        // Non-browser requests have no Origin header and should remain allowed.
-        if (!origin || allowedOrigins.includes(origin.replace(/\/$/, ''))) {
-          return callback(null, true);
-        }
-        return callback(new Error('Origin is not allowed by CORS'));
-      }
-    : true,
+  // No CORS headers for other origins: browsers block them, while same-origin pages keep working
+  origin: allowedOrigins,
   credentials: true,
   methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Admin-Password']
@@ -97,7 +94,8 @@ const CAMPUS_UPI_PAYEE_NAME = process.env.CAMPUS_UPI_PAYEE_NAME || 'CakeCampus';
 // ponytail: simple in-memory rate limiter — replace with redis if multi-process
 const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
 const rateLimit = (windowMs: number, max: number) => (req: express.Request, res: express.Response, next: express.NextFunction) => {
-  const key = `${req.path}:${req.ip}`;
+  // Prefer the account: behind a proxy or campus Wi-Fi many students share one IP.
+  const key = `${req.path}:${req.customer?.id || req.ip}`;
   const now = Date.now();
   const entry = rateLimitMap.get(key);
   if (!entry || now > entry.resetAt) {
@@ -113,8 +111,7 @@ const rateLimit = (windowMs: number, max: number) => (req: express.Request, res:
 
 // Generate unique human-friendly Order ID e.g. "CC-000123"
 const generateOrderId = (): string => {
-  const num = Math.floor(100000 + Math.random() * 900000);
-  return `CC-${num}`;
+  return `CC-${crypto.randomInt(100000, 1000000)}`;
 };
 
 // Authentication Middleware for Admin
@@ -127,7 +124,7 @@ const requireAdminAuth = async (req: express.Request, res: express.Response, nex
 
   // Backward compatibility with admin password header
   const legacyPassword = req.headers['x-admin-password'];
-  if (!token && legacyPassword && legacyPassword === (process.env.ADMIN_PASSWORD || 'admin123')) {
+  if (!token && legacyPassword && legacyPassword === process.env.ADMIN_PASSWORD) {
     req.admin = {
       id: 'legacy-admin',
       name: 'Campus Administrator',
@@ -144,7 +141,11 @@ const requireAdminAuth = async (req: express.Request, res: express.Response, nex
 
   try {
     const decoded: any = jwt.verify(token, JWT_SECRET);
-    const admin = await getAdminById(decoded.adminId || decoded.id) || await findAdminByEmail(decoded.email);
+    // Customer tokens share the same secret, so only accept tokens issued by admin login.
+    if (!decoded.adminId) {
+      return res.status(401).json({ error: 'Unauthorized: Admin authentication token required.' });
+    }
+    const admin = await getAdminById(decoded.adminId) || await findAdminByEmail(decoded.email);
     if (!admin) {
       return res.status(401).json({ error: 'Unauthorized: Admin account no longer exists.' });
     }
@@ -153,6 +154,19 @@ const requireAdminAuth = async (req: express.Request, res: express.Response, nex
   } catch (err) {
     return res.status(401).json({ error: 'Unauthorized: Invalid or expired admin session token.' });
   }
+};
+
+// Attaches the customer when a valid token is sent, but lets anonymous requests through
+const attachCustomer = async (req: express.Request, _res: express.Response, next: express.NextFunction) => {
+  const authHeader = req.headers['authorization'];
+  const token = authHeader?.startsWith('Bearer ') ? authHeader.substring(7) : req.cookies?.customer_token;
+  if (token) {
+    try {
+      const decoded: any = jwt.verify(token, JWT_SECRET);
+      if (decoded.userId) req.customer = await findUserById(decoded.userId) || undefined;
+    } catch { /* invalid or expired token: treat as anonymous */ }
+  }
+  next();
 };
 
 // Authentication Middleware for Customer
@@ -169,7 +183,10 @@ const requireCustomerAuth = async (req: express.Request, res: express.Response, 
 
   try {
     const decoded: any = jwt.verify(token, JWT_SECRET);
-    const user = await findUserById(decoded.userId || decoded.id) || await findUserByEmail(decoded.email);
+    if (!decoded.userId) {
+      return res.status(401).json({ error: 'Customer authentication required.' });
+    }
+    const user = await findUserById(decoded.userId) || await findUserByEmail(decoded.email);
     if (!user) {
       return res.status(401).json({ error: 'Customer account not found.' });
     }
@@ -212,26 +229,29 @@ app.get('/api/config', async (_req, res) => {
 
 // --- CUSTOMER AUTHENTICATION ROUTES ---
 
-// Google Sign-In & Password Setup
+// Google Sign-In (identity comes only from the verified Firebase ID token, never from the request body)
 app.post('/api/auth/google', async (req, res) => {
   try {
-    const emailV = validateEmail(req.body.email);
-    if (!emailV.valid) return res.status(400).json({ error: getError(emailV) });
-    const nameV = validateName(req.body.name);
-    if (!nameV.valid) return res.status(400).json({ error: getError(nameV) });
-    const phoneV = validatePhone(req.body.phone, false);
-    if (!phoneV.valid) return res.status(400).json({ error: getError(phoneV) });
-    const rollV = validateRollNumber(req.body.rollNumber, false);
-    if (!rollV.valid) return res.status(400).json({ error: getError(rollV) });
+    const projectId = process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID;
+    if (!projectId) {
+      console.error('Google sign-in needs FIREBASE_PROJECT_ID (or VITE_FIREBASE_PROJECT_ID) on the backend.');
+      return res.status(503).json({ error: 'Google Sign-In is not configured on the server.' });
+    }
 
+    let identity;
+    try {
+      identity = await verifyFirebaseIdToken(String(req.body?.idToken || ''), projectId);
+    } catch (err: any) {
+      console.warn('Rejected Google sign-in token:', err?.message || err);
+      return res.status(401).json({ error: 'Google sign-in could not be verified. Please try again.' });
+    }
+
+    const nameV = validateName(identity.name);
     const user = await createOrUpdateGoogleUser({
-      email: emailV.value,
-      name: nameV.value,
-      googleId: sanitize(req.body.googleId),
-      avatarUrl: sanitize(req.body.avatarUrl),
-      password: req.body.password ? sanitize(req.body.password) : undefined,
-      phone: phoneV.value,
-      rollNumber: rollV.value
+      email: identity.email,
+      name: nameV.valid ? nameV.value : 'Student',
+      googleId: identity.sub,
+      avatarUrl: identity.picture
     });
 
     const token = jwt.sign(
@@ -503,7 +523,7 @@ app.post('/api/auth/logout', (_req, res) => {
 app.get('/api/customer/orders', requireCustomerAuth, async (req, res) => {
   try {
     const user = req.customer!;
-    const orders = await getOrdersForCustomer(user.email, user.phone);
+    const orders = await getOrdersForCustomer(user.email, user.id || user._id);
     res.json({ success: true, orders });
   } catch (err: any) {
     console.error('Customer orders error:', err);
@@ -606,9 +626,14 @@ app.post('/api/admin/colleges', requireAdminAuth, async (req, res) => {
     const ppV = validateSafeText(req.body.pickupPoint, 'Pickup point', 150);
     if (!ppV.valid) return res.status(400).json({ error: getError(ppV) });
 
+    const code = codeV.value || nameV.value.toUpperCase();
+    if ((await getColleges(true)).some(c => c.code === code)) {
+      return res.status(409).json({ error: `A college with code "${code}" already exists.` });
+    }
+
     const created = await createCollegeInDb({
       name: nameV.value,
-      code: codeV.value || nameV.value.toUpperCase(),
+      code,
       location: locV.value,
       pickupPoint: ppV.value || 'CakeCampus Point',
       isActive: true
@@ -711,7 +736,35 @@ app.post('/api/admin/cakes', requireAdminAuth, async (req, res) => {
 // Admin Update Cake
 app.patch('/api/admin/cakes/:id', requireAdminAuth, async (req, res) => {
   try {
-    const updated = await updateCakeInDb(req.params.id, req.body);
+    const body = req.body ?? {};
+    const updates: Partial<CakeDocument> = {};
+    const checks: Record<string, () => VResult<any>> = {
+      name: () => validateSafeText(body.name, 'Cake name', 100, true),
+      description: () => validateSafeText(body.description, 'Description', 500),
+      category: () => validateSafeText(body.category, 'Category', 50),
+      weights: () => validateWeightArray(body.weights, true),
+      flavours: () => validateOptionArray(body.flavours, 'Flavours', true),
+      toppings: () => validateOptionArray(body.toppings, 'Toppings', true),
+      addOns: () => validateOptionArray(body.addOns, 'Add-ons', true)
+    };
+    for (const [key, check] of Object.entries(checks)) {
+      if (body[key] === undefined) continue;
+      const v = check();
+      if (!v.valid) return res.status(400).json({ error: getError(v) });
+      (updates as any)[key] = v.value;
+    }
+    if (body.itemType !== undefined) {
+      if (!['cake', 'biscuit'].includes(body.itemType)) return res.status(400).json({ error: 'Item type must be "cake" or "biscuit".' });
+      updates.itemType = body.itemType;
+    }
+    if (body.dietary !== undefined) {
+      if (!['eggless', 'egg'].includes(body.dietary)) return res.status(400).json({ error: 'Dietary must be "eggless" or "egg".' });
+      updates.dietary = body.dietary;
+    }
+    if (body.isAvailable !== undefined) updates.isAvailable = body.isAvailable === true;
+    if (Array.isArray(body.images) && body.images.length) updates.images = body.images.map((u: unknown) => sanitize(u));
+
+    const updated = await updateCakeInDb(req.params.id, updates);
     if (!updated) {
       return res.status(404).json({ error: 'Cake not found.' });
     }
@@ -737,7 +790,7 @@ app.delete('/api/admin/cakes/:id', requireAdminAuth, async (req, res) => {
 // --- ORDER & PAYMENT ROUTES ---
 
 // 3. POST /api/orders - Create Order (UPI QR Manual Payment)
-app.post('/api/orders', rateLimit(60_000, 5), async (req, res) => {
+app.post('/api/orders', attachCustomer, rateLimit(60_000, 5), async (req, res) => {
   try {
     const { customer, cakeMessage, pickupDate, pickupPoint, college, items } = req.body;
 
@@ -787,13 +840,15 @@ app.post('/api/orders', rateLimit(60_000, 5), async (req, res) => {
     const activePayeeName = await getSettingValue('CAMPUS_UPI_PAYEE_NAME', CAMPUS_UPI_PAYEE_NAME);
     const customUpiQrUrl = await getSettingValue('CUSTOM_UPI_QR_URL', '');
 
-    const orderId = generateOrderId();
+    let orderId = generateOrderId();
+    while (await findOrderByOrderId(orderId)) orderId = generateOrderId();
     const upiNote = `CakeCampus ${orderId}`;
     const upiQrString = customUpiQrUrl || `upi://pay?pa=${encodeURIComponent(activeUpiId)}&pn=${encodeURIComponent(activePayeeName)}&am=${calculatedOrder.totalAmount}&cu=INR&tn=${encodeURIComponent(upiNote)}`;
 
     // Build MongoDB Order Document
     const orderDoc: OrderDocument = {
       orderId,
+      userId: req.customer?.id || req.customer?._id,
       customer: {
         name: custNameV.value,
         phone: custPhoneV.value,
@@ -850,6 +905,8 @@ app.get('/api/orders/:orderId/payment', async (req, res) => {
     if (!order) {
       return res.status(404).json({ error: 'Order not found.' });
     }
+    const closed = paymentClosedReason(order.status, order.pickupDate);
+    if (closed) return res.status(400).json({ error: closed });
     const activeUpiId = await getSettingValue('CAMPUS_UPI_ID', order.payment.upiId || CAMPUS_UPI_ID);
     const activePayeeName = await getSettingValue('CAMPUS_UPI_PAYEE_NAME', order.payment.payeeName || CAMPUS_UPI_PAYEE_NAME);
     const customUpiQrUrl = await getSettingValue('CUSTOM_UPI_QR_URL', '');
@@ -875,7 +932,7 @@ app.get('/api/orders/:orderId/payment', async (req, res) => {
 // Payment proof uploads are now handled directly by the client using Firebase Cloud Storage.
 
 // 5. POST /api/orders/:orderId/payment-proof - Submit UTR + screenshot URL
-app.post('/api/orders/:orderId/payment-proof', rateLimit(60_000, 10), async (req, res) => {
+app.post('/api/orders/:orderId/payment-proof', attachCustomer, rateLimit(60_000, 10), async (req, res) => {
   try {
     const { orderId } = req.params;
     const utrV = validateUtr(req.body.utr);
@@ -890,7 +947,12 @@ app.post('/api/orders/:orderId/payment-proof', rateLimit(60_000, 10), async (req
       return res.status(404).json({ error: 'Order not found.' });
     }
 
-    if (order.status !== 'PAYMENT_PENDING') {
+    // No cutoff check here: by now the customer has sent the money, so the proof must be recorded
+    if (order.status === 'PAYMENT_REJECTED') {
+      const me = req.customer;
+      const isOwner = me && (order.userId === String(me.id || me._id) || order.customer.email.toLowerCase() === me.email.toLowerCase());
+      if (!isOwner) return res.status(403).json({ error: 'Please sign in to the account that placed this order to resubmit payment.' });
+    } else if (order.status !== 'PAYMENT_PENDING') {
       return res.status(400).json({ error: `Payment proof already submitted for this order (status: ${order.status}).` });
     }
 
@@ -904,10 +966,14 @@ app.post('/api/orders/:orderId/payment-proof', rateLimit(60_000, 10), async (req
       utr: utrV.value,
       screenshotUrl: screenshotV.value,
       submittedAt: new Date().toISOString(),
+      rejectionReason: '',
       verificationStatus: 'SUBMITTED'
     });
 
-    const finalOrderDoc = updated || order;
+    if (!updated) {
+      return res.status(500).json({ error: 'Could not save your payment details. Please try again.' });
+    }
+    const finalOrderDoc = updated;
 
     // Push confirmed order with payment proof to Google Sheets
     appendToGoogleSheet(finalOrderDoc);
@@ -919,7 +985,7 @@ app.post('/api/orders/:orderId/payment-proof', rateLimit(60_000, 10), async (req
     } else {
       createNotionOrderRow(finalOrderDoc).then(notionRes => {
         if (notionRes.pageId) {
-          updateOrderStatusInDb(orderId, 'PAYMENT_SUBMITTED', undefined, {
+          updateOrderStatusInDb(orderId, undefined, undefined, {
             pageId: notionRes.pageId,
             pageUrl: notionRes.pageUrl
           }).catch(err => console.error('Error saving Notion pageId to order:', err));
@@ -964,13 +1030,14 @@ app.patch('/api/admin/orders/:orderId/verify-payment', requireAdminAuth, async (
         verifiedByAdminId: adminId,
         verificationStatus: 'VERIFIED'
       });
+      if (!updated) return res.status(500).json({ error: 'Failed to save payment verification.' });
 
-      if (updated?.notion?.pageId) {
+      if (updated.notion?.pageId) {
         updateNotionOrderStatus(updated.notion.pageId, 'PAID_VERIFIED')
           .catch(err => console.error('Notion verify error:', err));
       }
 
-      sendPaymentConfirmationEmails(updated || order).catch(err =>
+      sendPaymentConfirmationEmails(updated).catch(err =>
         console.error('Email dispatch error on verify:', err)
       );
 
@@ -981,8 +1048,9 @@ app.patch('/api/admin/orders/:orderId/verify-payment', requireAdminAuth, async (
         rejectionReason: (reasonV.valid ? reasonV.value : '') || 'Payment could not be verified.',
         verificationStatus: 'REJECTED'
       });
+      if (!updated) return res.status(500).json({ error: 'Failed to save payment rejection.' });
 
-      if (updated?.notion?.pageId) {
+      if (updated.notion?.pageId) {
         updateNotionOrderStatus(updated.notion.pageId, 'PAYMENT_REJECTED')
           .catch(err => console.error('Notion reject error:', err));
       }
@@ -1046,21 +1114,25 @@ app.get('/api/admin/payments/config', requireAdminAuth, async (_req, res) => {
 app.post('/api/admin/payments/config', requireAdminAuth, async (req, res) => {
   try {
     const { campusUpiId, campusUpiPayeeName, customUpiQrUrl } = req.body;
+    // Validate everything first so a bad field can't leave settings half-saved
+    const updates: Record<string, string> = {};
     if (campusUpiId !== undefined) {
       const v = validateUpiId(campusUpiId, true);
       if (!v.valid) return res.status(400).json({ error: getError(v) });
-      await setSettingValue('CAMPUS_UPI_ID', v.value);
+      updates.CAMPUS_UPI_ID = v.value;
     }
     if (campusUpiPayeeName !== undefined) {
       const v = validateSafeText(campusUpiPayeeName, 'Payee name', 100, true);
       if (!v.valid) return res.status(400).json({ error: getError(v) });
-      await setSettingValue('CAMPUS_UPI_PAYEE_NAME', v.value);
+      updates.CAMPUS_UPI_PAYEE_NAME = v.value;
     }
-    if (customUpiQrUrl !== undefined) {
+    // An uploaded QR is stored as a data: URL and sent back unchanged by the form; that is not a URL edit
+    if (customUpiQrUrl !== undefined && customUpiQrUrl !== await getSettingValue('CUSTOM_UPI_QR_URL', '')) {
       const v = validateUrl(customUpiQrUrl);
       if (!v.valid) return res.status(400).json({ error: getError(v) });
-      await setSettingValue('CUSTOM_UPI_QR_URL', v.value);
+      updates.CUSTOM_UPI_QR_URL = v.value;
     }
+    for (const [key, value] of Object.entries(updates)) await setSettingValue(key, value);
     res.json({ success: true, message: 'Payment settings saved successfully.' });
   } catch (err: any) {
     res.status(500).json({ error: 'Failed to update payment settings.' });
@@ -1108,6 +1180,9 @@ app.post('/api/admin/orders/:orderId/send-confirmation-email', requireAdminAuth,
     }
 
     const { customerSent, adminSent } = await sendPaymentConfirmationEmails(order, true);
+    if (!customerSent) {
+      return res.status(502).json({ error: `Email to ${order.customer.email} could not be sent. Check the email service settings.` });
+    }
     res.json({
       success: true,
       message: `Confirmation email sent successfully to ${order.customer.email}`,
@@ -1240,7 +1315,13 @@ app.patch('/api/admin/orders/:orderId/status', requireAdminAuth, async (req, res
       return res.status(404).json({ error: `Order "${orderId}" not found.` });
     }
 
-    const updated = await updateOrderStatusInDb(orderId, status);
+    // Keep the payment record in step when admin uses the status dropdown instead of Verify/Reject
+    const paymentUpdates = status === 'PAID_VERIFIED'
+      ? { verificationStatus: 'VERIFIED' as const, verifiedAt: new Date().toISOString(), verifiedByAdminId: req.admin?.id || req.admin?._id }
+      : status === 'PAYMENT_REJECTED'
+      ? { verificationStatus: 'REJECTED' as const }
+      : undefined;
+    const updated = await updateOrderStatusInDb(orderId, status, paymentUpdates);
     if (!updated) {
       return res.status(500).json({ error: 'Failed to update order status in database.' });
     }

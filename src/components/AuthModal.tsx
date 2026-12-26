@@ -51,15 +51,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
     try {
       const provider = new GoogleAuthProvider();
       const result = await signInWithPopup(auth, provider);
-      const user = result.user;
 
-      // Send verified Google identity to our backend
-      const res = await loginWithGoogle({
-        name: user.displayName || 'Student',
-        email: user.email || '',
-        googleId: user.uid,
-        avatarUrl: user.photoURL || '',
-      });
+      // The backend verifies this token with Google; it never trusts a name or email sent by the browser
+      const res = await loginWithGoogle(await result.user.getIdToken());
 
       if (res.success) {
         setSuccessMessage('Google Sign-In successful!');

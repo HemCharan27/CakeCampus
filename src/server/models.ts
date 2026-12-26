@@ -76,6 +76,7 @@ const SettingsSchema = new Schema({
 
 const OrderSchema = new Schema({
   orderId: { type: String, required: true, unique: true, index: true },
+  userId: { type: String, index: true },
   customer: {
     name: { type: String, required: true },
     phone: { type: String, required: true },
@@ -363,7 +364,7 @@ const seedDefaultAdmin = async () => {
         passwordHash: hash,
         role: 'superadmin'
       });
-      console.log('👤 Default admin seeded in MongoDB: admin@cakecampus.edu / Admin@123');
+      console.log('👤 Default admin seeded in MongoDB: admin@cakecampus.edu');
     }
   } catch (e: any) {
     console.error('Failed to seed admin in MongoDB:', e?.message || e);
@@ -378,13 +379,7 @@ export const getColleges = async (includeInactive: boolean = false): Promise<Col
     try {
       const query = includeInactive ? {} : { isActive: true };
       const list = await CollegeModel.find(query).sort({ name: 1 }).lean();
-      if (list.length > 0) {
-        return list.map((c: any) => ({
-          ...c,
-          _id: String(c._id),
-          id: String(c._id)
-        })) as CollegeDocument[];
-      }
+      return list.map((c: any) => ({ ...c, _id: String(c._id), id: String(c._id) })) as CollegeDocument[];
     } catch (err) {
       console.warn('Mongo read colleges error, reading local fallback', err);
     }
@@ -414,7 +409,8 @@ export const createCollegeInDb = async (data: Partial<CollegeDocument>): Promise
       const created = await CollegeModel.create(collegePayload);
       return { ...created.toObject(), _id: String(created._id), id: String(created._id) } as CollegeDocument;
     } catch (e) {
-      console.warn('Mongo create college error:', e);
+      console.error('Mongo create college error:', e);
+      throw e; // a local copy would never show up in Mongo reads
     }
   }
   await ensureLocalSeed();
@@ -466,13 +462,7 @@ export const getCakes = async (includeHidden: boolean = false): Promise<CakeDocu
     try {
       const query = includeHidden ? {} : { isAvailable: true };
       const list = await CakeModel.find(query).lean();
-      if (list.length > 0) {
-        return list.map((c: any) => ({
-          ...c,
-          _id: String(c._id),
-          id: String(c._id)
-        })) as CakeDocument[];
-      }
+      return list.map((c: any) => ({ ...c, _id: String(c._id), id: String(c._id) })) as CakeDocument[];
     } catch (err) {
       console.warn('Mongo read error, reading local fallback', err);
     }
@@ -495,15 +485,12 @@ export const getCakeById = async (id: string): Promise<CakeDocument | null> => {
         const found = await CakeModel.findById(id).lean();
         if (found) return { ...found, _id: String(found._id), id: String(found._id) } as CakeDocument;
       }
+      // The client's built-in catalog uses seed slugs, which Mongo doesn't store: resolve those by name
+      const name = INITIAL_CAKES.find(c => c.id === normId)?.name ?? id;
       const foundAlt = await CakeModel.findOne({
-        $or: [
-          { id: id },
-          { _id: id },
-          { id: normId },
-          { name: new RegExp(`^${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }
-        ]
+        name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
       }).lean();
-      if (foundAlt) return { ...foundAlt, _id: String(foundAlt._id), id: String(foundAlt._id) } as CakeDocument;
+      return foundAlt ? { ...foundAlt, _id: String(foundAlt._id), id: String(foundAlt._id) } as CakeDocument : null;
     } catch (e) {
       console.warn('Mongo find error:', e);
     }
@@ -523,17 +510,7 @@ export const getCakeById = async (id: string): Promise<CakeDocument | null> => {
     );
     if (caseMatch) return caseMatch;
 
-    // 3. Partial or number match (e.g. "cake-1" or "item-1" or "1")
-    const numOnly = normId.replace(/\D/g, '');
-    if (numOnly) {
-      const numMatch = list.find(c => {
-        const cNum = (c.id || c._id || '').replace(/\D/g, '');
-        return cNum === numOnly;
-      });
-      if (numMatch) return numMatch;
-    }
-
-    // 4. No match found
+    // 3. No match found
     return null;
   } catch {
     return null;
@@ -546,7 +523,8 @@ export const createCakeInDb = async (cakeData: Partial<CakeDocument>): Promise<C
       const created = await CakeModel.create(cakeData);
       return { ...created.toObject(), _id: String(created._id), id: String(created._id) } as CakeDocument;
     } catch (e) {
-      console.warn('Mongo create cake error:', e);
+      console.error('Mongo create cake error:', e);
+      throw e; // a local copy would never show up in Mongo reads
     }
   }
   await ensureLocalSeed();
@@ -600,13 +578,10 @@ export const updateCakeInDb = async (id: string, updates: Partial<CakeDocument>)
 };
 
 export const deleteCakeInDb = async (id: string): Promise<boolean> => {
+  let deletedFromMongo = false;
   if (isMongoConnected) {
     try {
-      if (mongoose.isValidObjectId(id)) {
-        await CakeModel.findByIdAndDelete(id);
-      } else {
-        await CakeModel.findOneAndDelete({ id });
-      }
+      if (mongoose.isValidObjectId(id)) deletedFromMongo = !!(await CakeModel.findByIdAndDelete(id));
     } catch (e) {
       console.warn('Mongo delete cake error:', e);
     }
@@ -622,7 +597,7 @@ export const deleteCakeInDb = async (id: string): Promise<boolean> => {
   } catch (err) {
     console.error('Delete cake local file error:', err);
   }
-  return true;
+  return deletedFromMongo;
 };
 
 // Admins
@@ -631,7 +606,7 @@ export const findAdminByEmail = async (email: string): Promise<AdminDocument | n
   if (isMongoConnected) {
     try {
       const admin = await AdminModel.findOne({ email: cleanEmail }).lean();
-      if (admin) return { ...admin, _id: String(admin._id), id: String(admin._id) } as AdminDocument;
+      return admin ? { ...admin, _id: String(admin._id), id: String(admin._id) } as AdminDocument : null;
     } catch (e) {
       console.warn('Mongo admin lookup error:', e);
     }
@@ -646,10 +621,11 @@ export const findAdminByEmail = async (email: string): Promise<AdminDocument | n
 };
 
 export const getAdminById = async (id: string): Promise<AdminDocument | null> => {
+  if (!id) return null; // the seeded admin has no _id, so undefined would match it
   if (isMongoConnected) {
     try {
       const admin = await AdminModel.findById(id).lean();
-      if (admin) return { ...admin, _id: String(admin._id), id: String(admin._id) } as AdminDocument;
+      return admin ? { ...admin, _id: String(admin._id), id: String(admin._id) } as AdminDocument : null;
     } catch (e) {
       console.warn('Mongo admin by id error:', e);
     }
@@ -670,7 +646,8 @@ export const saveOrder = async (orderData: OrderDocument): Promise<OrderDocument
       const created = await OrderModel.create(orderData);
       return { ...created.toObject(), _id: String(created._id), id: String(created._id) } as OrderDocument;
     } catch (err: any) {
-      console.warn('Failed to save order in Mongo, saving locally:', err?.message || err);
+      console.error('Failed to save order in Mongo:', err?.message || err);
+      throw new Error('Could not save your order. Please try again.'); // admins would never see a local copy
     }
   }
   await ensureLocalSeed();
@@ -686,7 +663,7 @@ export const saveOrder = async (orderData: OrderDocument): Promise<OrderDocument
     return newDoc;
   } catch (err) {
     console.error('Local order save error:', err);
-    return orderData;
+    throw new Error('Could not save your order. Please try again.');
   }
 };
 
@@ -713,7 +690,7 @@ export const findOrdersForTracking = async (orderId: string, phoneOrEmail: strin
   if (isMongoConnected) {
     try {
       const found = await OrderModel.findOne({
-        orderId: { $regex: new RegExp(`^${orderId}$`, 'i') },
+        orderId: orderId.trim().toUpperCase(),
         $or: [
           { 'customer.phone': cleanSearch },
           { 'customer.email': cleanSearch }
@@ -777,7 +754,7 @@ export const deleteOrdersInDb = async (orderIds: string[]): Promise<boolean> => 
 
 export const updateOrderStatusInDb = async (
   orderId: string, 
-  status: OrderStatus, 
+  status: OrderStatus | undefined, // undefined keeps the current status
   paymentUpdates?: { 
     utr?: string; screenshotUrl?: string; submittedAt?: string | Date;
     verifiedAt?: string | Date; verifiedByAdminId?: string; rejectionReason?: string;
@@ -787,10 +764,8 @@ export const updateOrderStatusInDb = async (
 ): Promise<OrderDocument | null> => {
   if (isMongoConnected) {
     try {
-      const updatePayload: any = { 
-        status, 
-        updatedAt: new Date() 
-      };
+      const updatePayload: any = { updatedAt: new Date() };
+      if (status) updatePayload.status = status;
       if (paymentUpdates?.utr) updatePayload['payment.utr'] = paymentUpdates.utr;
       if (paymentUpdates?.screenshotUrl) updatePayload['payment.screenshotUrl'] = paymentUpdates.screenshotUrl;
       if (paymentUpdates?.submittedAt) updatePayload['payment.submittedAt'] = paymentUpdates.submittedAt;
@@ -820,7 +795,7 @@ export const updateOrderStatusInDb = async (
     const orders: OrderDocument[] = JSON.parse(fs.readFileSync(ordersFile, 'utf8'));
     const idx = orders.findIndex(o => o.orderId.toLowerCase() === orderId.toLowerCase());
     if (idx !== -1) {
-      orders[idx].status = status;
+      if (status) orders[idx].status = status;
       orders[idx].updatedAt = new Date().toISOString();
       if (paymentUpdates) {
         const p = orders[idx].payment;
@@ -928,8 +903,11 @@ export const createOrUpdateGoogleUser = async (data: {
         const obj = created.toObject();
         return { ...obj, _id: String(obj._id), id: String(obj._id) } as CustomerUserDocument;
       }
-    } catch (e) {
-      console.warn('Mongo createOrUpdateGoogleUser error:', e);
+    } catch (e: any) {
+      // Two sign-in requests raced to create the same user: the other one won, so update that record
+      if (e?.code === 11000) return createOrUpdateGoogleUser(data);
+      console.error('Mongo createOrUpdateGoogleUser error:', e);
+      throw e;
     }
   }
 
@@ -999,7 +977,8 @@ export const createCustomerUser = async (data: {
       const obj = created.toObject();
       return { ...obj, _id: String(obj._id), id: String(obj._id) } as CustomerUserDocument;
     } catch (e) {
-      console.warn('Mongo createCustomerUser error:', e);
+      console.error('Mongo createCustomerUser error:', e);
+      throw e;
     }
   }
 
@@ -1073,18 +1052,14 @@ export const updateUserProfile = async (
   return null;
 };
 
-export const getOrdersForCustomer = async (email: string, phone?: string): Promise<OrderDocument[]> => {
+// Matches on account id or email, never phone: anyone can register with someone else's number.
+export const getOrdersForCustomer = async (email: string, userId?: string): Promise<OrderDocument[]> => {
   const cleanEmail = email.trim().toLowerCase();
-  const cleanPhone = phone?.trim();
 
   if (isMongoConnected) {
     try {
-      const query: any = {
-        $or: [{ 'customer.email': cleanEmail }]
-      };
-      if (cleanPhone) {
-        query.$or.push({ 'customer.phone': cleanPhone });
-      }
+      const query: any = { $or: [{ 'customer.email': cleanEmail }] };
+      if (userId) query.$or.push({ userId });
       const list = await OrderModel.find(query).sort({ createdAt: -1 }).lean();
       return list.map((o: any) => ({ ...o, _id: String(o._id), id: String(o._id) })) as OrderDocument[];
     } catch (e) {
@@ -1095,9 +1070,9 @@ export const getOrdersForCustomer = async (email: string, phone?: string): Promi
   await ensureLocalSeed();
   try {
     const orders: OrderDocument[] = JSON.parse(fs.readFileSync(ordersFile, 'utf8'));
-    return orders.filter(o => 
-      o.customer.email.toLowerCase() === cleanEmail || 
-      (cleanPhone && o.customer.phone === cleanPhone)
+    return orders.filter(o =>
+      o.customer.email.toLowerCase() === cleanEmail ||
+      (userId && o.userId === userId)
     ).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   } catch {
     return [];
