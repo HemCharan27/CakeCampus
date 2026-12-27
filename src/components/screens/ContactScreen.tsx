@@ -9,7 +9,7 @@ export const ContactScreen: React.FC = () => {
 
   const faqs = [
     ['When do I need to order?', 'By 6 PM the day before you want to collect it. After 6 PM, the earliest pickup date moves one day later.'],
-    ['How do I pay?', 'By UPI at checkout, using GPay, PhonePe, Paytm or any UPI app. Follow the steps on the payment page. We confirm your order once your payment is verified.'],
+    ['How do I pay?', 'By UPI, using the QR code or your UPI app at checkout. Then enter the UPI reference number (UTR) and upload a screenshot of the payment. We check both before confirming your order.'],
     ['My payment was rejected. What now?', 'Open My orders, choose the order and press Resubmit Payment to send the correct reference number and screenshot. If the money has already left your account, don’t pay again.'],
     ['Where and when do I collect my order?', `At ${pickupPoint}, between ${SUPPORT.pickupHours} on your pickup date. Bring your order ID or roll number.`],
     ['Can I have a name or message on the cake?', 'Yes. Add up to 45 characters at checkout.'],

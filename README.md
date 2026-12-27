@@ -110,6 +110,9 @@ Check `/api/health` after deploying.
 
 ### Setting up Razorpay
 
+Razorpay is off, and customers pay by UPI QR, until these keys are set. When you turn it on, also update the payment
+wording in `HomeScreen.tsx`, `ContactScreen.tsx` and `OrderTrackScreen.tsx`, which describes the UTR and screenshot.
+
 1. Create an account at razorpay.com and finish the ID and bank verification. Test mode works before that.
 2. **Account & Settings → API Keys**: generate a key. Save the ID and secret as `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`.
 3. **Account & Settings → Webhooks**: add `https://cake-campus.vercel.app/api/razorpay/webhook`, tick only the

@@ -23,8 +23,8 @@ import { CanonicalOrderStatus, OrderData } from '../../types';
 import { API_BASE } from '../../config';
 
 const STATUS_STEPS: { key: CanonicalOrderStatus; label: string; desc: string; icon: any }[] = [
-  { key: 'PAYMENT_PENDING', label: 'Payment Pending', desc: 'Waiting for your payment', icon: CreditCard },
-  { key: 'PAYMENT_SUBMITTED', label: 'Payment Submitted', desc: 'We’re checking your payment', icon: Clock },
+  { key: 'PAYMENT_PENDING', label: 'Payment Pending', desc: 'Waiting for UPI payment & UTR submission', icon: CreditCard },
+  { key: 'PAYMENT_SUBMITTED', label: 'Payment Submitted', desc: 'UTR submitted — awaiting admin verification', icon: Clock },
   { key: 'PAID_VERIFIED', label: 'Payment Verified', desc: 'Payment confirmed — order scheduled with baker', icon: CheckCircle2 },
   { key: 'PREPARING', label: 'Preparing Fresh', desc: 'Artisanal cake is being baked & frosted', icon: ChefHat },
   { key: 'READY_FOR_PICKUP', label: 'Ready for Pickup', desc: 'Waiting at your pickup point', icon: PackageCheck },
