@@ -74,7 +74,7 @@ export const HomeScreen: React.FC = () => {
         <ol className="grid md:grid-cols-3 gap-10">
           {[
             ['Make it yours', 'Pick a cake, then the size, flavour, toppings and candles. Add a name or message at checkout.'],
-            ['Order by 6 PM and pay by UPI', 'Scan the QR code, then send us the UPI reference number and a screenshot.'],
+            ['Order by 6 PM and pay by UPI', 'Pay at checkout with GPay, PhonePe or any UPI app. We’ll message you once your order is confirmed.'],
             ['Collect it on campus', `Show your order ID at ${pickupPoint} on your pickup date.`]
           ].map(([title, text], i) => (
             <li key={title} className="border-t-2 border-ink pt-5">

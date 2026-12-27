@@ -10,6 +10,7 @@ import path from 'node:path';
 // Use a throwaway store so tests never touch real data; must be set before the models load
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'cakecampus-test-'));
 delete process.env.ADMIN_DEFAULT_PASSWORD;
+Object.assign(process.env, { RAZORPAY_KEY_ID: 'rzp_test_x', RAZORPAY_KEY_SECRET: 'x', WHATSAPP_TOKEN: 'x', WHATSAPP_PHONE_NUMBER_ID: '1', ADMIN_WHATSAPP_NUMBER: '919000000000' });
 const { checkPickupCutoff, paymentClosedReason, validateAndCalculateOrder } = await import('./src/server/pricingAndCutoff');
 const {
   getCakes, saveOrder, findOrdersForTracking, updateOrderStatusInDb, findAdminByEmail, getAdminById,
@@ -18,6 +19,8 @@ const {
 } = await import('./src/server/models');
 const { validateImageData } = await import('./src/server/validation');
 const { verifyFirebaseIdToken } = await import('./src/server/firebaseAuth');
+const { razorpay, razorpayCheckout, confirmRazorpayOrder } = await import('./src/server/razorpay');
+const { sendOrderConfirmedWhatsApp } = await import('./src/server/whatsappService');
 
 const IST_ZONE = 'Asia/Kolkata';
 const JWT_SECRET = process.env.JWT_SECRET || 'cakecampus_secret_key_2026_campus_auth';
@@ -349,6 +352,49 @@ async function runTests() {
   assert(!!storedPhoto && Buffer.from(storedPhoto).equals(jpeg), 'Saved photo reads back unchanged');
   assert(rejects(asDataUrl('image/png', Buffer.from('<svg onload=alert(1)>'))), 'Rejects a file that only claims to be an image');
   assert(rejects(asDataUrl('image/jpeg', Buffer.concat([jpeg, Buffer.alloc(3 * 1024 * 1024)]))), 'Rejects a photo over 3 MB');
+
+  // --- 11. Test Razorpay Confirmation & WhatsApp (both services faked) ---
+  console.log('\n--- 11. Testing Razorpay Confirmation & WhatsApp ---');
+  const payId = 'CC-000002';
+  await saveOrder({ ...orderDoc, orderId: payId });
+  const remote: any = { status: 'attempted', currency: 'INR', receipt: payId, amount_paid: 0 };
+  let created = 0;
+  Object.assign(razorpay!.orders, {
+    create: async (o: any) => { created++; remote.amount = o.amount; return { id: 'order_1' }; },
+    fetch: async () => remote,
+    fetchPayments: async () => ({ items: [{ id: 'pay_0', status: 'failed' }, { id: 'pay_1', status: 'captured', acquirer_data: { rrn: '512345678901' } }] })
+  });
+  const read = async (id: string) => (await findOrdersForTracking(id, '9876543210'))!;
+
+  await razorpayCheckout(await read(payId));
+  const checkout = await razorpayCheckout(await read(payId));
+  assert(created === 1 && checkout?.orderId === 'order_1' && remote.amount === paiseAmount, 'One Razorpay order per order, in paise');
+  assert(await confirmRazorpayOrder('order_1') === null && (await read(payId)).status === 'PAYMENT_PENDING', 'Unpaid order is not confirmed');
+
+  Object.assign(remote, { status: 'paid', amount_paid: paiseAmount - 100 });
+  assert(await confirmRazorpayOrder('order_1') === null, 'Underpaid order is not confirmed');
+
+  remote.amount_paid = paiseAmount;
+  const both = await Promise.all([confirmRazorpayOrder('order_1'), confirmRazorpayOrder('order_1')]);
+  const paidOrder = both.find(Boolean)!;
+  assert(both.filter(Boolean).length === 1, 'Webhook and browser together confirm once');
+  assert(paidOrder.status === 'PAID_VERIFIED' && paidOrder.payment.utr === '512345678901' && paidOrder.payment.verificationStatus === 'VERIFIED', 'Paid order is confirmed with its bank reference');
+
+  await saveOrder({ ...orderDoc, orderId: 'CC-000003', status: 'CANCELLED' });
+  remote.receipt = 'CC-000003';
+  const late = await confirmRazorpayOrder('order_1');
+  const cancelled = await read('CC-000003');
+  assert(late === null && cancelled.status === 'CANCELLED' && cancelled.payment.razorpayPaymentId === 'pay_1', 'Late payment on a cancelled order is recorded, not reopened');
+
+  const realFetch = globalThis.fetch;
+  const sent: any[] = [];
+  globalThis.fetch = (async (_url: any, init: any) => { sent.push(JSON.parse(init.body)); return new Response('{}'); }) as typeof fetch;
+  await sendOrderConfirmedWhatsApp({ ...paidOrder, cakeMessage: 'Happy\n\tBirthday' });
+  globalThis.fetch = async () => { throw new Error('offline'); };
+  await sendOrderConfirmedWhatsApp(paidOrder); // must not throw
+  globalThis.fetch = realFetch;
+  assert(sent.map(m => m.to).join() === '919876543210,919000000000', 'WhatsApp goes to the customer and the admin');
+  assert(JSON.stringify(sent[1]).includes('Happy Birthday'), 'Line breaks are removed from WhatsApp values');
 
   console.log(`\n🎉 Test Suite Completed: ${passed}/${total} assertions passed.`);
 }

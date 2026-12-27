@@ -42,7 +42,9 @@ export const SuccessScreen: React.FC = () => {
     <div className="page max-w-3xl! space-y-10">
       <div className="space-y-4">
         <h1 className="page-title">Your order is in, {lastCreatedOrder.customer.name.split(' ')[0]}</h1>
-        <p className="text-lg text-muted">We’re checking your payment and will confirm your order soon. You can follow it in My orders.</p>
+        <p className="text-lg text-muted">{lastCreatedOrder.status === 'PAID_VERIFIED'
+          ? 'We’ve received your payment and your order is confirmed. You can follow it in My orders.'
+          : 'We’re checking your payment and will confirm your order soon. You can follow it in My orders.'}</p>
       </div>
 
       <div className="bg-ink text-white rounded-2xl p-6 sm:p-9 grid sm:grid-cols-2 gap-8">

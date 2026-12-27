@@ -111,12 +111,14 @@ export interface CustomerDetails {
 }
 
 export interface PaymentDetails {
-  method: 'UPI_QR';
+  method: 'UPI_QR' | 'RAZORPAY';
   upiId: string;
   payeeName: string;
   upiNote: string;
   utr?: string;
   screenshotUrl?: string;
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
   submittedAt?: string | Date;
   verifiedAt?: string | Date;
   verifiedByAdminId?: string;

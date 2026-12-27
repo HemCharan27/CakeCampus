@@ -148,7 +148,7 @@ export const sendPaymentConfirmationEmails = async (
   const adminHtml = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #111; padding: 20px; border: 1px solid #ddd; border-radius: 8px;">
       <h2 style="color: #E11D48;">🎂 Order Confirmed: #${order.orderId}</h2>
-      <p><strong>Total Amount:</strong> ₹${order.totalAmount} (Paid via UPI)</p>
+      <p><strong>Total Amount:</strong> ₹${order.totalAmount} (Paid)</p>
       <p><strong>UTR:</strong> ${order.payment.utr || 'N/A'}</p>
       <p><strong>Campus / Pickup:</strong> ${collegeName} - ${pickupPoint} on ${pickupDate}</p>
       <h3>Customer Information</h3>
