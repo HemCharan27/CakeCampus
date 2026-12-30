@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { Search } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { CakeCard } from '../common/CakeCard';
+import { DietaryBadge } from '../common/DietaryBadge';
 import { MenuStatus } from '../common/MenuStatus';
 import { orderDeadline } from '../../config';
 
@@ -57,11 +58,17 @@ export const CakesCatalogScreen: React.FC = () => {
             <button key={c} onClick={() => setSelectedCategory(c)} aria-pressed={selectedCategory.toLowerCase() === c.toLowerCase()} className={chip(selectedCategory.toLowerCase() === c.toLowerCase())}>{c}</button>
           ))}
         </div>
-        <select value={dietaryFilter} onChange={e => setDietaryFilter(e.target.value as any)} aria-label="Dietary" className="field w-full! sm:w-56! rounded-full!">
-          <option value="all">Eggless and with egg</option>
-          <option value="eggless">Eggless only</option>
-          <option value="egg">With egg only</option>
-        </select>
+        <div className="flex gap-2" role="group" aria-label="Veg or non-veg">
+          {([['eggless', 'Veg (eggless)'], ['egg', 'Non-veg (egg)']] as const).map(([value, label]) => {
+            const active = dietaryFilter === value;
+            return (
+              <button key={value} onClick={() => setDietaryFilter(active ? 'all' : value)} aria-pressed={active} className={`${chip(active)} inline-flex items-center gap-1.5`}>
+                <DietaryBadge dietary={value} className={active ? 'text-white!' : ''}>{label}</DietaryBadge>
+                {active && <X className="w-4 h-4" />}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {cakes.length === 0 ? (
