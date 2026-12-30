@@ -32,7 +32,11 @@ export function orderDeadline(now: DateTime = DateTime.now()) {
   const ist = now.setZone('Asia/Kolkata');
   const closed = ist.hour >= 18;
   const pickup = ist.plus({ days: closed ? 2 : 1 });
+  const closesAt = ist.startOf('day').plus({ days: closed ? 1 : 0 }).set({ hour: 18 });
+  const minutes = Math.ceil(closesAt.diff(ist, 'minutes').minutes);
   return {
+    pickupDay: closed ? pickup.toFormat('cccc') : 'tomorrow',
+    timeLeft: minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`,
     earliestPickup: pickup.toFormat('yyyy-MM-dd'),
     text: closed ? `Order by 6 PM tomorrow for pickup on ${pickup.toFormat('cccc')}` : 'Order by 6 PM today for pickup tomorrow'
   };

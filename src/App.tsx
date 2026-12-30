@@ -3,6 +3,7 @@ import { AppProvider, useApp } from './context/AppContext';
 import { Header } from './components/Header';
 import { BottomNav } from './components/BottomNav';
 import { Footer } from './components/Footer';
+import { CartBar } from './components/CartBar';
 import { AuthModal } from './components/AuthModal';
 
 import { SignInScreen } from './components/screens/SignInScreen';
@@ -68,10 +69,11 @@ const AppContent: React.FC = () => {
   return (
     <div className="min-h-screen bg-white text-ink flex flex-col font-sans">
       <Header />
-      <main key={currentScreen} className="flex-1 page-enter">
+      <main key={currentScreen} className="flex-1">
         {renderScreen()}
       </main>
       <Footer />
+      <CartBar />
       <BottomNav />
 
       {/* Root-Level Auth Modal */}

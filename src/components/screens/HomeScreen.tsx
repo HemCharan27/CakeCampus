@@ -1,19 +1,18 @@
 import React from 'react';
 import { useApp } from '../../context/AppContext';
-import { ArrowRight } from 'lucide-react';
+import { ChevronRight, PackageCheck } from 'lucide-react';
 import { CakeCard } from '../common/CakeCard';
 import { MenuStatus } from '../common/MenuStatus';
+import { CakeItem } from '../../types';
+import { STATUS_LABELS } from './OrderTrackScreen';
 
 export const HomeScreen: React.FC = () => {
-  const { setCurrentScreen, cakes: allCakes, selectedCollege, setCatalogSection, setSelectedCategory, setSearchQuery } = useApp();
+  const { setCurrentScreen, cakes: allCakes, selectedCollege, customerOrders, setTrackingOrderId, setCatalogSection, setSelectedCategory, setSearchQuery } = useApp();
   const pickupPoint = selectedCollege?.pickupPoint || 'CakeCampus Point';
-  const cakes = allCakes.filter(c => c.isAvailable !== false);
-
-  // One tile per category, using a real item's photo
-  const categories = [...new Map(
-    cakes.filter(c => c.itemType !== 'biscuit' && c.category).map(c => [c.category!, c])
-  ).entries()].slice(0, 5);
-  const biscuit = cakes.find(c => c.itemType === 'biscuit');
+  const menu = allCakes.filter(c => c.isAvailable !== false);
+  const cakes = menu.filter(c => c.itemType !== 'biscuit');
+  const biscuits = menu.filter(c => c.itemType === 'biscuit');
+  const activeOrder = customerOrders.find(o => !['COMPLETED', 'CANCELLED'].includes(o.status));
 
   const openMenu = (section: 'cakes' | 'biscuits' = 'cakes', category = 'All') => {
     setCatalogSection(section);
@@ -22,70 +21,79 @@ export const HomeScreen: React.FC = () => {
     setCurrentScreen('catalog');
   };
 
+  // One tile per category, using a real item's photo
+  const categories = [...new Map(cakes.filter(c => c.category).map(c => [c.category!, c])).entries()].slice(0, 7);
+  const tiles = [
+    ...categories.map(([name, cake]) => ({ name, image: cake.images[0], open: () => openMenu('cakes', name) })),
+    ...(biscuits.length ? [{ name: 'Biscuits and cookies', image: biscuits[0].images[0], open: () => openMenu('biscuits') }] : [])
+  ];
+
+  // Phones swipe sideways through a shelf; computers show it as rows
+  const shelf = (title: string, items: CakeItem[], section: 'cakes' | 'biscuits') => items.length > 0 && (
+    <section>
+      <div className="flex items-center justify-between gap-4 mb-2 md:mb-4">
+        <h2 className="text-xl md:text-2xl font-bold">{title}</h2>
+        <button onClick={() => openMenu(section)} aria-label={`See all ${title.toLowerCase()}`} className="min-h-11 flex items-center font-semibold text-berry">See all {items.length}<ChevronRight className="w-5 h-5" /></button>
+      </div>
+      <div className="flex gap-3 overflow-x-auto no-scrollbar snap-x scroll-px-4 -mx-4 px-4 py-1 md:grid md:grid-cols-4 lg:grid-cols-5 md:gap-x-5 md:gap-y-8 md:mx-0 md:px-0">
+        {items.slice(0, 10).map(item => <CakeCard key={item.id || item._id} item={item} className="w-36 shrink-0 snap-start md:w-auto" />)}
+      </div>
+    </section>
+  );
+
   return (
-    <>
-      <section className="relative bg-ink text-white overflow-hidden">
-        <div className="relative h-72 sm:h-96 lg:absolute lg:h-auto lg:inset-y-0 lg:right-0 lg:w-[64%]">
-          <img src="/hero_cake.jpg" alt="A slice of chocolate strawberry cake being lifted, dripping with ganache" className="w-full h-full object-cover object-[60%_45%]" />
-          <div className="absolute -inset-px bg-linear-to-t from-ink via-ink/0 to-ink/0 lg:bg-linear-to-r lg:from-ink lg:via-ink/25 lg:to-ink/0" />
-        </div>
-        <div className="relative max-w-6xl mx-auto px-5 sm:px-8 pb-14 pt-4 lg:py-28 xl:py-36">
-          <div className="lg:w-[46%] space-y-6">
-            <h1 className="font-serif text-5xl sm:text-6xl xl:text-7xl leading-[1.02]">Order today, celebrate tomorrow</h1>
-            <p className="text-lg text-white/80 max-w-md">
-              Choose your size, flavour and toppings by 6 PM. Collect it the next day at {pickupPoint}.
-            </p>
-            <button onClick={() => openMenu()} className="btn-primary min-h-14! px-8! text-lg!">
-              See the menu <ArrowRight className="w-5 h-5" />
-            </button>
-          </div>
+    <div className="page space-y-8 md:space-y-12">
+      {activeOrder && (
+        <button onClick={() => { setTrackingOrderId(activeOrder.orderId); setCurrentScreen('track'); }} className="w-full p-3 rounded-2xl bg-cream text-left flex items-center gap-3">
+          <PackageCheck className="w-6 h-6 text-berry shrink-0" />
+          <span className="flex-1 min-w-0"><span className="block font-bold">{STATUS_LABELS[activeOrder.status]}</span><span className="block text-sm text-cocoa truncate">Order {activeOrder.orderId}</span></span>
+          <span className="font-semibold text-berry flex items-center">View<ChevronRight className="w-5 h-5" /></span>
+        </button>
+      )}
+
+      <section className="relative h-44 sm:h-56 md:h-72 rounded-2xl overflow-hidden bg-ink text-white flex flex-col justify-center">
+        <img src="/hero_cake.jpg" alt="" className="absolute right-0 h-full w-3/4 md:w-3/5 object-cover object-[80%_40%] md:object-[60%_30%]" />
+        <div className="absolute inset-0 bg-linear-to-r from-ink from-30% via-ink/60 to-ink/0" />
+        <div className="relative pl-5 md:pl-12 w-[62%] max-w-md space-y-3 md:space-y-5">
+          <h1 className="font-serif text-[1.7rem] md:text-5xl leading-[1.05]">Order today, celebrate tomorrow</h1>
+          <button onClick={() => openMenu()} className="btn-primary min-h-11!">See the menu</button>
         </div>
       </section>
 
-      <section className="page">
-        <div className="flex items-end justify-between gap-4 mb-8">
-          <h2 className="font-serif text-3xl sm:text-4xl">Campus favourites</h2>
-          <button onClick={() => openMenu()} className="font-semibold text-berry hover:underline underline-offset-4 whitespace-nowrap">{cakes.length ? `All ${cakes.length} items` : 'See all'}</button>
-        </div>
-        {cakes.length === 0 && <MenuStatus />}
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-7 gap-y-12">
-          {cakes.slice(0, 6).map(item => <CakeCard key={item.id || item._id} item={item} />)}
-        </div>
-      </section>
+      {menu.length === 0 && <MenuStatus />}
 
-      {cakes.length > 0 && <section className="bg-blush">
-        <div className="page">
-          <h2 className="font-serif text-3xl sm:text-4xl mb-8">Find your kind of cake</h2>
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-            {[
-              ...categories.map(([name, cake]) => ({ name, image: cake.images[0], open: () => openMenu('cakes', name) })),
-              ...(biscuit ? [{ name: 'Biscuits and cookies', image: biscuit.images[0], open: () => openMenu('biscuits') }] : [])
-            ].map(({ name, image, open }) => (
-              <button key={name} onClick={open} className="group relative aspect-4/3 rounded-2xl overflow-hidden text-left bg-cocoa">
-                <img src={image} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover group-hover:scale-104 transition-transform duration-700" />
-                <span className="absolute inset-0 bg-linear-to-t from-ink/90 via-ink/25 to-ink/0" />
-                <span className="absolute inset-x-4 bottom-4 sm:inset-x-6 sm:bottom-5 font-serif text-xl sm:text-2xl text-white leading-tight">{name}</span>
+      {tiles.length > 0 && (
+        <section>
+          <h2 className="text-xl md:text-2xl font-bold mb-3 md:mb-4">Shop by type</h2>
+          <div className="grid grid-cols-4 md:grid-cols-8 gap-x-3 gap-y-4 md:gap-x-5">
+            {tiles.map(({ name, image, open }) => (
+              <button key={name} onClick={open} className="flex flex-col items-center gap-1.5 text-center text-sm font-medium leading-tight rounded-2xl">
+                <span className="w-full aspect-square rounded-2xl overflow-hidden bg-blush"><img src={image} alt="" loading="lazy" className="w-full h-full object-cover" /></span>
+                {name}
               </button>
             ))}
           </div>
-        </div>
-      </section>}
+        </section>
+      )}
 
-      <section className="page">
-        <h2 className="font-serif text-3xl sm:text-4xl mb-10">How it works</h2>
-        <ol className="grid md:grid-cols-3 gap-10">
+      {shelf('Cakes', cakes, 'cakes')}
+      {shelf('Biscuits and cookies', biscuits, 'biscuits')}
+
+      <section>
+        <h2 className="text-xl md:text-2xl font-bold mb-3 md:mb-5">How it works</h2>
+        <ol className="grid md:grid-cols-3 gap-4 md:gap-8">
           {[
-            ['Make it yours', 'Pick a cake, then the size, flavour, toppings and candles. Add a name or message at checkout.'],
-            ['Order by 6 PM and pay by UPI', 'Scan the QR code, then send us the UPI reference number and a screenshot.'],
+            ['Choose and add', 'Pick a size, or open an item to choose the flavour, toppings and candles.'],
+            ['Order by 6 PM and pay by UPI', 'Pay with any UPI app, then send us the reference number and a screenshot.'],
             ['Collect it on campus', `Show your order ID at ${pickupPoint} on your pickup date.`]
           ].map(([title, text], i) => (
-            <li key={title} className="border-t-2 border-ink pt-5">
-              <h3 className="font-serif text-2xl mb-2">{i + 1}. {title}</h3>
-              <p className="text-muted">{text}</p>
+            <li key={title} className="flex gap-3">
+              <span className="w-8 h-8 rounded-full bg-cream text-berry font-bold flex items-center justify-center shrink-0">{i + 1}</span>
+              <div><h3 className="font-semibold">{title}</h3><p className="text-muted text-sm mt-0.5">{text}</p></div>
             </li>
           ))}
         </ol>
       </section>
-    </>
+    </div>
   );
 };

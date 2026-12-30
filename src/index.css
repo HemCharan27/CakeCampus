@@ -19,6 +19,7 @@
 @layer base {
   html { color-scheme: light; }
   body { background: #fff; color: var(--color-ink); }
+  html:has(dialog[open]) { overflow: hidden; }
   h1, h2, h3 { text-wrap: balance; }
   button, [role='button'], summary { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
@@ -26,13 +27,21 @@
 }
 
 @layer components {
-  .btn-primary, .btn-line { @apply inline-flex items-center justify-center gap-2 min-h-12 px-6 rounded-full text-base font-semibold transition-colors disabled:opacity-50; }
+  .btn-primary, .btn-line { @apply inline-flex items-center justify-center gap-2 min-h-12 px-5 rounded-xl text-base font-semibold transition-colors disabled:opacity-50; }
   .btn-primary { @apply bg-berry text-white hover:bg-berry-deep; }
-  .btn-line { @apply border border-ink/25 text-ink hover:border-ink hover:bg-blush; }
+  .btn-line { @apply border border-ink/25 bg-white text-ink hover:border-ink hover:bg-blush; }
   .panel { @apply bg-white border border-line rounded-2xl; }
-  .field { @apply w-full min-h-12 px-4 rounded-xl bg-white border border-ink/20 text-ink placeholder:text-muted/70 focus:border-berry focus:outline-none; }
-  .page { @apply max-w-6xl mx-auto px-5 sm:px-8 py-10 sm:py-14; }
-  .page-title { @apply font-serif text-4xl sm:text-5xl leading-[1.08] text-ink; }
+  .field { @apply w-full min-h-12 px-4 rounded-xl bg-white border border-ink/45 text-ink placeholder:text-muted focus:border-berry; }
+  .label { @apply block font-medium mb-1.5; }
+  .page { @apply max-w-7xl mx-auto px-4 sm:px-8 py-5 md:py-8; }
+  .icon-btn { @apply w-11 h-11 rounded-xl inline-flex items-center justify-center shrink-0 hover:bg-blush transition-colors; }
+  .notice-error { @apply p-4 rounded-xl bg-red-50 text-red-900; }
+  .notice-ok { @apply p-4 rounded-xl bg-emerald-50 text-emerald-900; }
+  /* The page's main button: pinned to the bottom of a phone, in its normal place on a computer */
+  .action-bar { @apply max-md:m-0! fixed bottom-0 inset-x-0 z-40 bg-white border-t border-line p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:static md:border-0 md:p-0; }
+  /* A panel that slides up from the bottom of a phone and sits in the middle of a computer screen */
+  .sheet { @apply w-full max-w-none sm:max-w-lg mx-auto mt-auto mb-0 sm:mb-auto rounded-t-2xl sm:rounded-2xl bg-white text-ink max-h-[90dvh] backdrop:bg-ink/60; }
+  .sheet[open] { animation: sheetIn 0.2s ease-out; }
 }
 
 /* Gloock has a single weight; never let the browser fake a bolder one */
@@ -41,8 +50,7 @@
 /* 16px stops iPhones zooming in when a field is tapped */
 input, select, textarea { font-size: 1rem; }
 
-@keyframes pageIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-.page-enter { animation: pageIn 0.35s ease-out both; }
+@keyframes sheetIn { from { transform: translateY(40px); opacity: 0; } }
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { scrollbar-width: none; }

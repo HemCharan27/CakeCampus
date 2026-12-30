@@ -1,63 +1,78 @@
 import React from 'react';
 import { useApp } from '../../context/AppContext';
-import { Trash2, Plus, Minus, ArrowRight } from 'lucide-react';
+import { MapPin, Plus, Trash2 } from 'lucide-react';
+import { PageHead } from '../common/PageHead';
+import { Stepper } from '../common/Stepper';
+import { orderDeadline } from '../../config';
 
 export const CartScreen: React.FC = () => {
   const { cart, updateCartQty, removeFromCart, clearCart, itemsTotal, deliveryCharge, grandTotal, setCurrentScreen, selectedCollege } = useApp();
+  const head = <PageHead title="Your cart" onBack={() => setCurrentScreen('catalog')} backLabel="Back to the menu">
+    {cart.length > 0 && <button onClick={clearCart} className="min-h-11 px-2 -mr-2 font-semibold text-muted hover:text-ink">Clear cart</button>}
+  </PageHead>;
 
   if (cart.length === 0) {
     return (
-      <div className="page py-24! text-center space-y-6">
-        <h1 className="page-title">Your cart is empty</h1>
-        <p className="text-lg text-muted">Pick a cake and make it yours.</p>
-        <button onClick={() => setCurrentScreen('catalog')} className="btn-primary">See the menu</button>
-      </div>
+      <>
+        {head}
+        <div className="page py-20! text-center space-y-4">
+          <p className="font-serif text-3xl">Your cart is empty</p>
+          <p className="text-muted">{orderDeadline().text}.</p>
+          <button onClick={() => setCurrentScreen('catalog')} className="btn-primary">See the menu</button>
+        </div>
+      </>
     );
   }
 
   return (
-    <div className="page">
-      <h1 className="page-title mb-8">Your cart</h1>
-
-      <div className="grid lg:grid-cols-[1fr_22rem] gap-10 lg:gap-14 items-start">
-        <div>
-          <ul className="divide-y divide-line border-y border-line">
+    <div className="min-h-dvh md:min-h-0 bg-blush md:bg-white">
+      {head}
+      <div className="max-w-7xl mx-auto px-3 sm:px-8 pt-3 pb-32 md:py-8 grid md:grid-cols-[1fr_20rem] lg:grid-cols-[1fr_24rem] gap-3 md:gap-8 items-start">
+        <section className="panel p-4">
+          <ul className="divide-y divide-line">
             {cart.map(item => (
-              <li key={item.id} className="py-6 flex gap-4 sm:gap-6">
-                <img src={item.image} alt="" className="w-24 h-24 sm:w-32 sm:h-32 rounded-xl object-cover bg-blush shrink-0" />
-                <div className="flex-1 min-w-0 flex flex-col gap-3">
-                  <div className="flex flex-col sm:flex-row sm:justify-between gap-1 sm:gap-4">
-                    <h2 className="font-serif text-xl sm:text-2xl leading-snug">{item.cakeName}</h2>
-                    <span className="font-semibold text-lg">₹{item.lineTotal}</span>
-                  </div>
-                  <p className="text-muted">{[item.weightKey, item.flavourKey, ...(item.toppingKeys || []), ...(item.addOnKeys || [])].join(', ')}</p>
-                  <div className="flex items-center justify-between mt-auto">
-                    <div className="flex items-center border border-ink/20 rounded-full p-0.5">
-                      <button aria-label={`One fewer ${item.cakeName}`} onClick={() => updateCartQty(item.id, item.qty - 1)} className="w-10 h-10 rounded-full hover:bg-blush flex items-center justify-center"><Minus className="w-4 h-4" /></button>
-                      <span className="w-7 text-center font-semibold">{item.qty}</span>
-                      <button aria-label={`One more ${item.cakeName}`} onClick={() => updateCartQty(item.id, item.qty + 1)} className="w-10 h-10 rounded-full hover:bg-blush flex items-center justify-center"><Plus className="w-4 h-4" /></button>
-                    </div>
-                    <button aria-label={`Remove ${item.cakeName}`} onClick={() => removeFromCart(item.id)} className="w-11 h-11 rounded-full text-muted hover:text-berry hover:bg-blush flex items-center justify-center"><Trash2 className="w-5 h-5" /></button>
-                  </div>
+              <li key={item.id} className="py-4 first:pt-0 flex gap-3">
+                <img src={item.image} alt="" className="w-16 h-16 md:w-20 md:h-20 rounded-xl object-cover bg-blush shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <h2 className="font-semibold leading-snug">{item.cakeName}</h2>
+                  <p className="text-sm text-muted">{[item.weightKey, item.flavourKey, ...(item.toppingKeys || []), ...(item.addOnKeys || [])].join(', ')}</p>
+                  <button aria-label={`Remove ${item.cakeName}`} onClick={() => removeFromCart(item.id)} className="min-h-11 -mb-2 text-sm text-muted hover:text-berry inline-flex items-center gap-1.5"><Trash2 className="w-4 h-4" />Remove</button>
+                </div>
+                <div className="flex flex-col items-end gap-2">
+                  <Stepper qty={item.qty} label={item.cakeName} onChange={q => updateCartQty(item.id, q)} />
+                  <span className="font-bold">₹{item.lineTotal}</span>
                 </div>
               </li>
             ))}
           </ul>
-          <div className="flex items-center justify-between pt-5">
-            <button onClick={() => setCurrentScreen('catalog')} className="font-semibold text-berry hover:underline underline-offset-4">Add another item</button>
-            <button onClick={clearCart} className="text-muted hover:text-ink hover:underline underline-offset-4">Clear cart</button>
+          <div className="border-t border-line pt-2 -mb-2 flex items-center justify-between gap-3">
+            {cart.length < 3
+              ? <button onClick={() => setCurrentScreen('catalog')} className="min-h-11 inline-flex items-center gap-1.5 font-semibold text-berry"><Plus className="w-5 h-5" />Add another item</button>
+              : <span className="min-h-11 inline-flex items-center font-semibold">Your cart is full</span>}
+            <span className="text-sm text-muted">{cart.length} of 3 items</span>
           </div>
-        </div>
+        </section>
 
-        <aside className="bg-blush rounded-2xl p-6 sm:p-7 space-y-5 lg:sticky lg:top-36">
-          <dl className="space-y-3">
-            <div className="flex justify-between"><dt className="text-muted">Items</dt><dd>₹{itemsTotal}</dd></div>
-            <div className="flex justify-between"><dt className="text-muted">Campus delivery</dt><dd>₹{deliveryCharge}</dd></div>
-            <div className="flex justify-between items-baseline border-t border-ink/15 pt-4 font-semibold"><dt className="text-lg">Total</dt><dd className="text-3xl">₹{grandTotal}</dd></div>
-          </dl>
-          <button onClick={() => setCurrentScreen('checkout')} className="btn-primary w-full min-h-14!">Checkout <ArrowRight className="w-5 h-5" /></button>
-          <p className="text-muted">Collect at {selectedCollege?.pickupPoint || 'CakeCampus Point'}. Order by 6 PM the day before pickup. {cart.length} of 3 items used.</p>
-        </aside>
+        <div className="space-y-3 md:sticky md:top-40 lg:top-28">
+          <section className="panel p-4 flex gap-3">
+            <MapPin className="w-5 h-5 text-berry shrink-0 mt-0.5" />
+            <div className="flex-1 min-w-0">
+              <h2 className="font-semibold">Collect at {selectedCollege?.pickupPoint || 'CakeCampus Point'}</h2>
+              <p className="text-sm text-muted">{selectedCollege?.name}. {orderDeadline().text}.</p>
+            </div>
+          </section>
+
+          <section className="panel p-4">
+            <h2 className="font-bold mb-3">Bill</h2>
+            <dl className="space-y-2">
+              <div className="flex justify-between"><dt className="text-muted">Items</dt><dd>₹{itemsTotal}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted">Campus delivery</dt><dd>₹{deliveryCharge}</dd></div>
+              <div className="flex justify-between border-t border-line pt-3 font-bold text-lg"><dt>Total</dt><dd>₹{grandTotal}</dd></div>
+            </dl>
+          </section>
+
+          <div className="action-bar"><button onClick={() => setCurrentScreen('checkout')} className="btn-primary w-full min-h-14! justify-between!"><span>₹{grandTotal}</span><span>Checkout</span></button></div>
+        </div>
       </div>
     </div>
   );

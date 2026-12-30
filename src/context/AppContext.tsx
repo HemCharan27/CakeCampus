@@ -669,7 +669,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (cart.length >= 3) {
       return { 
         success: false, 
-        message: 'Cart limit reached: Maximum 3 distinct cake items allowed per pre-order.' 
+        message: 'Your cart is full. One order can have up to 3 different items.' 
       };
     }
 
