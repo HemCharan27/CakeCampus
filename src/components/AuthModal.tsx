@@ -2,17 +2,7 @@ import React, { useState } from 'react';
 import { signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
 import { auth } from '../firebase';
 import { useApp } from '../context/AppContext';
-import { 
-  X, 
-  Lock, 
-  Mail, 
-  User, 
-  GraduationCap, 
-  Loader2, 
-  CheckCircle2,
-  AlertCircle,
-  Sparkles
-} from 'lucide-react';
+import { X, Loader2 } from 'lucide-react';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -44,7 +34,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
   const handleGoogleSignIn = async () => {
     setErrorMessage(null);
     if (!auth) {
-      setErrorMessage('Google Sign-In requires Firebase configuration. Please sign in with Email & Password below or configure VITE_FIREBASE_API_KEY.');
+      setErrorMessage('Google sign-in isn’t available right now. Use your email and password below.');
       return;
     }
     setIsLoading(true);
@@ -125,58 +115,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
 
 
   return (
-    <div 
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-fade-in"
-    >
-      <div className="relative w-full max-w-md my-auto max-h-[90vh] bg-white rounded-2xl border border-line shadow-2xl flex flex-col overflow-hidden">
-        {/* Close Button */}
-        <button
-          onClick={onClose}
-          className="absolute top-5 right-5 w-8 h-8 rounded-full bg-blush hover:bg-berry/15 text-muted flex items-center justify-center cursor-pointer transition-colors z-10"
-        >
-          <X className="w-4 h-4" />
-        </button>
+    <dialog ref={el => { if (el && !el.open) el.showModal(); }} onClose={onClose} onClick={e => { if (e.target === e.currentTarget) onClose(); }} aria-labelledby="auth-title" className="sheet">
+      <div className="p-5 sm:p-7 space-y-5">
+        <div className="flex items-center justify-between">
+          <h2 id="auth-title" className="font-serif text-2xl">{mode === 'register' ? 'Create your account' : 'Sign in to CakeCampus'}</h2>
+          <button type="button" onClick={onClose} aria-label="Close" className="icon-btn -mr-2"><X className="w-5 h-5" /></button>
+        </div>
 
-        {/* Modal Scrollable Container */}
-        <div className="p-6 sm:p-7 overflow-y-auto space-y-4">
-          {/* Modal Header */}
-          <div className="text-center space-y-1 pt-1">
-            <div className="w-12 h-12 rounded-2xl bg-berry/10 text-berry flex items-center justify-center mx-auto border border-line mb-2">
-              <Sparkles className="w-6 h-6" />
-            </div>
-            <h2 className="text-xl font-semibold text-ink font-serif">
-              {mode === 'register' ? 'Join CakeCampus' : 'Welcome Back'}
-            </h2>
-            <p className="text-sm text-muted">
-              Sign in for 1-click cake pre-orders &amp; instant tracking
-            </p>
-          </div>
+        {errorMessage && <p role="alert" className="notice-error">{errorMessage}</p>}
+        {successMessage && <p role="status" className="notice-ok">{successMessage}</p>}
 
-          {/* Alert Messages */}
-          {errorMessage && (
-            <div className="p-3.5 rounded-xl bg-berry/10 border border-line text-ink text-sm font-semibold flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-berry shrink-0" />
-              <span>{errorMessage}</span>
-            </div>
-          )}
-
-          {successMessage && (
-            <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm font-semibold flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>{successMessage}</span>
-            </div>
-          )}
-
-          {/* --- STANDARD LOGIN OR REGISTER WITH GOOGLE BUTTON --- */}
-          <div className="space-y-4">
-            {/* Google One-Click Button */}
-            <button
-              type="button"
-              onClick={handleGoogleSignIn}
-              disabled={isLoading}
-              className="w-full py-3 px-4 rounded-2xl border-2 border-line hover:border-zinc-400 bg-white hover:bg-blush text-sm font-bold text-ink flex items-center justify-center gap-2.5 transition-all cursor-pointer group"
-            >
+        <button type="button" onClick={handleGoogleSignIn} disabled={isLoading} className="btn-line w-full">
               <svg className="w-4 h-4" viewBox="0 0 24 24">
                 <path
                   fill="#4285F4"
@@ -195,185 +144,42 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
                   d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.34 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
                 />
               </svg>
-              <span>Continue with Google</span>
-            </button>
+          Continue with Google
+        </button>
 
-            <div className="relative flex py-1 items-center">
-              <div className="grow border-t border-line"></div>
-              <span className="shrink mx-3 text-sm text-muted font-semibold">
-                or with password
-              </span>
-              <div className="grow border-t border-line"></div>
-            </div>
-
-            {/* Mode Switcher Tabs */}
-            <div className="bg-blush p-1 rounded-xl flex items-center gap-1 text-sm font-bold border border-line">
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('login');
-                  setErrorMessage(null);
-                }}
-                className={`flex-1 py-1.5 rounded-lg transition-all cursor-pointer ${
-                  mode === 'login' ? 'bg-white text-berry' : 'text-muted hover:text-ink'
-                }`}
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('register');
-                  setErrorMessage(null);
-                }}
-                className={`flex-1 py-1.5 rounded-lg transition-all cursor-pointer ${
-                  mode === 'register' ? 'bg-white text-berry' : 'text-muted hover:text-ink'
-                }`}
-              >
-                Register
-              </button>
-            </div>
-
-            {mode === 'login' ? (
-              /* --- EMAIL & PASSWORD LOGIN FORM --- */
-              <form onSubmit={handleEmailLogin} className="space-y-3 animate-fade-in">
-                <div className="space-y-1">
-                  <label className="text-sm font-bold text-muted">Email Address</label>
-                  <div className="relative">
-                    <Mail className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="email"
-                      placeholder="student@college.edu"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      required
-                      maxLength={254}
-                      className="field pl-10!"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-sm font-bold text-muted">Password</label>
-                  <div className="relative">
-                    <Lock className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="password"
-                      placeholder="Enter your password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      required
-                      minLength={4}
-                      maxLength={128}
-                      className="field pl-10!"
-                    />
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={isLoading}
-                  className="btn-primary w-full min-h-14!"
-                >
-                  {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Lock className="w-4 h-4" />}
-                  <span>Sign In with Password</span>
-                </button>
-              </form>
-            ) : (
-              /* --- REGISTRATION FORM --- */
-              <form onSubmit={handleRegister} className="space-y-2.5 animate-fade-in">
-                <div className="space-y-1">
-                  <label className="text-sm font-bold text-muted">Full Name</label>
-                  <div className="relative">
-                    <User className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      placeholder="Your full name"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      required
-                      maxLength={100}
-                      onInput={(e: React.FormEvent<HTMLInputElement>) => { e.currentTarget.value = e.currentTarget.value.replace(/[<>\{}]/g, '') }}
-                      className="field pl-10!"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="space-y-1">
-                    <label className="text-sm font-bold text-muted">Student Roll No.</label>
-                    <input
-                      type="text"
-                      placeholder="21VV1A0589"
-                      value={rollNumber}
-                      onChange={(e) => setRollNumber(e.target.value)}
-                      required
-                      maxLength={30}
-                      onInput={(e: React.FormEvent<HTMLInputElement>) => { e.currentTarget.value = e.currentTarget.value.toUpperCase().replace(/[^A-Z0-9\-\/]/g, '') }}
-                      className="field uppercase"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-sm font-bold text-muted">Phone</label>
-                    <input
-                      type="tel"
-                      placeholder="9848034567"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      required
-                      maxLength={10}
-                      onInput={(e: React.FormEvent<HTMLInputElement>) => { e.currentTarget.value = e.currentTarget.value.replace(/\D/g, '') }}
-                      className="field"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-sm font-bold text-muted">Email Address</label>
-                  <input
-                    type="email"
-                    placeholder="student@college.edu"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                    maxLength={254}
-                    className="field"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-sm font-bold text-muted">Password</label>
-                  <input
-                    type="password"
-                    placeholder="Create a strong password (min 4 chars)"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                    minLength={4}
-                    maxLength={128}
-                    className="field"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={isLoading}
-                  className="btn-primary w-full min-h-14!"
-                >
-                  {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <GraduationCap className="w-4 h-4" />}
-                  <span>Create Student Account</span>
-                </button>
-              </form>
-            )}
-          </div>
-
-
-          <p className="text-sm text-muted text-center">
-            By continuing, you agree to CakeCampus terms & fixed pickup schedule policy.
-          </p>
+        <div role="group" aria-label="New or returning" className="grid grid-cols-2 p-1 rounded-full bg-cream">
+          {([['login', 'Sign in'], ['register', 'New account']] as const).map(([m, label]) => (
+            <button key={m} type="button" onClick={() => { setMode(m); setErrorMessage(null); }} aria-pressed={(mode === 'register') === (m === 'register')} className={`min-h-11 rounded-full font-semibold ${(mode === 'register') === (m === 'register') ? 'bg-white text-berry shadow-sm' : 'text-cocoa'}`}>{label}</button>
+          ))}
         </div>
+
+        <form onSubmit={mode === 'register' ? handleRegister : handleEmailLogin} className="space-y-4">
+          {mode === 'register' && (
+            <>
+              <label className="block"><span className="label">Full name</span>
+                <input type="text" autoComplete="name" value={name} onChange={(e) => setName(e.target.value.replace(/[<>{}]/g, ''))} required maxLength={100} className="field" />
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <label><span className="label">Roll number</span>
+                  <input type="text" value={rollNumber} onChange={(e) => setRollNumber(e.target.value.toUpperCase().replace(/[^A-Z0-9\-/]/g, ''))} required maxLength={30} className="field" />
+                </label>
+                <label><span className="label">Phone</span>
+                  <input type="tel" autoComplete="tel-national" placeholder="10 digits" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))} required maxLength={10} className="field" />
+                </label>
+              </div>
+            </>
+          )}
+          <label className="block"><span className="label">Email</span>
+            <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} className="field" />
+          </label>
+          <label className="block"><span className="label">Password</span>
+            <input type="password" autoComplete={mode === 'register' ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={4} maxLength={128} className="field" />
+          </label>
+          <button type="submit" disabled={isLoading} className="btn-primary w-full">
+            {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}{mode === 'register' ? 'Create account' : 'Sign in'}
+          </button>
+        </form>
       </div>
-    </div>
+    </dialog>
   );
 };

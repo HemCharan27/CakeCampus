@@ -2,23 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { storage } from '../../firebase';
 import { DateTime } from 'luxon';
-import { 
-  ArrowLeft, 
-  MapPin, 
-  Clock, 
-  ShieldCheck, 
-  CheckCircle2, 
-  AlertCircle, 
-  Loader2,
-  Calendar,
-  QrCode,
-  Copy,
-  Check,
-  Sparkles,
-  Upload,
-  Image as ImageIcon,
-  X
-} from 'lucide-react';
+import { AlertCircle, Check, Copy, Loader2, MapPin, Upload, X } from 'lucide-react';
+import { PageHead } from '../common/PageHead';
 import { orderDeadline, API_BASE, formatApiError } from '../../config';
 
 const IST_ZONE = 'Asia/Kolkata';
@@ -94,15 +79,13 @@ export const CheckoutScreen: React.FC = () => {
 
   if (cart.length === 0 && step === 'details') {
     return (
-      <div className="max-w-xl mx-auto px-4 py-20 text-center space-y-4">
-        <p className="text-base text-muted">Your cart is empty</p>
-        <button
-          onClick={() => setCurrentScreen('catalog')}
-          className="px-5 py-2.5 rounded-xl bg-berry text-white text-sm font-bold cursor-pointer shadow-md"
-        >
-          Browse Bakery Menu
-        </button>
-      </div>
+      <>
+        <PageHead title="Checkout" onBack={() => setCurrentScreen('catalog')} backLabel="Back to the menu" />
+        <div className="page py-20! text-center space-y-4">
+          <p className="font-serif text-3xl">Your cart is empty</p>
+          <button onClick={() => setCurrentScreen('catalog')} className="btn-primary">See the menu</button>
+        </div>
+      </>
     );
   }
 
@@ -124,11 +107,11 @@ export const CheckoutScreen: React.FC = () => {
     if (!file) return;
     const validTypes = ['image/jpeg', 'image/png', 'image/webp'];
     if (!validTypes.includes(file.type)) {
-      setErrorMessage('Invalid file type. Only JPEG, PNG, and WebP are allowed.');
+      setErrorMessage('That file can’t be used. Choose a JPG, PNG or WebP picture.');
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
-      setErrorMessage('File size exceeds 5MB limit.');
+      setErrorMessage('That picture is larger than 5 MB. Choose a smaller one.');
       return;
     }
     
@@ -183,7 +166,7 @@ export const CheckoutScreen: React.FC = () => {
     
     // Delivery/Pickup Date is strictly mandatory
     if (!pickupDate || !pickupDate.trim()) {
-      return 'Delivery/Pickup Date is mandatory before proceeding.';
+      return 'Choose a pickup date.';
     }
 
     // Check cutoff rule in IST
@@ -193,7 +176,7 @@ export const CheckoutScreen: React.FC = () => {
       const nowIST = DateTime.now().setZone(IST_ZONE);
 
       if (nowIST > cutoffIST) {
-        return 'Orders for this date close at 6:00 PM the previous day. Please choose a future pickup date.';
+        return 'Orders for that date have closed. Choose a later pickup date.';
       }
     } catch {
       // ignore
@@ -266,13 +249,13 @@ export const CheckoutScreen: React.FC = () => {
   const handlePaymentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!upiUtr || upiUtr.trim().length < 8) {
-      setErrorMessage('Please enter a valid 12-digit UPI UTR / Transaction Reference number (minimum 8 characters).');
+      setErrorMessage('Enter the UPI reference number from your payment receipt. It usually has 12 digits.');
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
     if (!screenshotBase64) {
-      setErrorMessage('Payment screenshot is strictly required to verify and confirm your order.');
+      setErrorMessage('Add a screenshot of your payment so we can confirm your order.');
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
@@ -399,460 +382,177 @@ export const CheckoutScreen: React.FC = () => {
   const customQr = createdOrder?.customUpiQrUrl || serverConfig?.customUpiQrUrl;
   const qrImageUrl = customQr || (createdOrder?.upiQrString?.startsWith('http') ? createdOrder.upiQrString : `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(upiIntentUrl)}`);
 
+  const goBack = () => isResuming ? setCurrentScreen('track') : step === 'payment' ? setStep('details') : setCurrentScreen('cart');
+  // The next seven days as one-tap choices; the date box below still takes any later day
+  const days = Array.from({ length: 7 }, (_, i) => DateTime.fromISO(earliestDateStr).plus({ days: i }));
+
   return (
-    <div className="page space-y-6">
-      {/* Back button */}
-      <button
-        onClick={() => isResuming ? setCurrentScreen('track') : step === 'payment' ? setStep('details') : setCurrentScreen('cart')}
-        className="inline-flex items-center gap-1.5 text-sm font-bold text-muted hover:text-ink transition-colors cursor-pointer"
-      >
-        <ArrowLeft className="w-4 h-4" />
-        <span>{isResuming ? 'Back to My Orders' : step === 'payment' ? 'Back to Order Details' : 'Back to Cart'}</span>
-      </button>
+    <div className="min-h-dvh md:min-h-0">
+      <PageHead title={step === 'details' ? 'Checkout' : 'Pay by UPI'} onBack={goBack} backLabel={isResuming ? 'Back to my orders' : step === 'payment' ? 'Back to order details' : 'Back to cart'}>
+        {!isResuming && <span className="text-sm text-muted">Step {step === 'details' ? 1 : 2} of 2</span>}
+      </PageHead>
 
-      <div className="border-b border-line pb-3">
-        <h1 className="page-title">
-          {step === 'details' ? 'Checkout' : 'Payment'}
-        </h1>
-        <p className="text-sm text-muted">
-          {step === 'details' 
-            ? 'Enter student details and choose scheduled pickup date'
-            : payOnline
-            ? 'Pay with any UPI app and your order is confirmed automatically'
-            : 'Scan QR to pay and submit transaction details for verification'
-          }
-        </p>
-      </div>
+      <div className="max-w-7xl mx-auto px-5 sm:px-8 pt-2 pb-36 md:py-10 space-y-5">
+        {errorMessage && (
+          <p role="alert" className="notice-error flex gap-2.5"><AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />{errorMessage}</p>
+        )}
 
-      {/* Error Alert */}
-      {errorMessage && (
-        <div className="p-4 rounded-xl bg-berry/10 border border-line text-ink text-sm font-semibold flex items-start gap-2.5">
-          <AlertCircle className="w-4 h-4 text-berry shrink-0 mt-0.5" />
-          <div className="flex-1">
-            <p className="font-bold">Notice</p>
-            <p className="font-normal text-muted mt-0.5">{errorMessage}</p>
-          </div>
-        </div>
-      )}
-
-      {step === 'details' && (
-        <form onSubmit={handlePlaceOrder} className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
-          {/* Left 2 Cols: Details & Date */}
-          <div className="lg:col-span-2 space-y-6">
-            {/* Pickup Point Notice */}
-            <div className="bg-white p-5 rounded-2xl border border-line space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-ink flex items-center gap-1.5">
-                  <MapPin className="w-4 h-4 text-berry" />
-                  <span>Pickup Location</span>
-                </h2>
-                <span className="text-sm bg-berry/10 text-berry-deep font-bold px-2.5 py-0.5 rounded-full border border-line">
-                  Fixed Point
-                </span>
-              </div>
-              <div className="bg-blush p-3.5 rounded-xl border border-line">
-                <p className="text-base font-bold text-ink">{selectedCollege?.pickupPoint || 'CakeCampus Point'}</p>
-                <p className="text-sm text-muted mt-0.5">
-                  {selectedCollege?.name || customerUser?.college || 'Your campus'}
-                </p>
-              </div>
-            </div>
-
-            {/* Pickup Date */}
-            <div className="bg-white p-5 rounded-2xl border-2 border-berry/30 space-y-3">
-              <div className="flex items-center justify-between">
-                <label htmlFor="pickup-date-input" className="text-sm font-bold text-ink flex items-center gap-1.5">
-                  <Calendar className="w-4 h-4 text-berry" />
-                  <span>Delivery / Pickup Date </span>
+        {step === 'details' && (
+          <form onSubmit={handlePlaceOrder} className="grid md:grid-cols-[1fr_20rem] lg:grid-cols-[1fr_24rem] gap-8 md:gap-14 items-start">
+            <div className="space-y-9 min-w-0">
+              <section>
+                <h2 className="font-serif text-2xl md:text-3xl">When will you collect it?</h2>
+                <p className="text-sm text-muted mb-3">Orders close at 6 PM the day before.</p>
+                <div role="group" aria-label="Pickup day" className="flex gap-2 overflow-x-auto no-scrollbar -mx-5 px-5 py-1 md:mx-0 md:px-0">
+                  {days.map(day => {
+                    const value = day.toFormat('yyyy-MM-dd');
+                    const active = pickupDate === value;
+                    return (
+                      <button key={value} type="button" onClick={() => setPickupDate(value)} aria-pressed={active} aria-label={day.toFormat('cccc, d LLLL')}
+                        className={`w-18 h-18 shrink-0 rounded-2xl border-2 ${active ? 'bg-berry border-berry text-white' : 'border-ink/20 hover:border-ink'}`}>
+                        <span className="block text-sm">{day.toFormat('ccc')}</span><span className="block font-bold">{day.toFormat('d LLL')}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <label className="block mt-3"><span className="label text-sm">Or choose another date</span>
+                  <input id="pickup-date-input" type="date" min={earliestDateStr} value={pickupDate} onChange={(e) => setPickupDate(e.target.value)} required className="field" />
                 </label>
-                <span className="text-sm bg-berry/15 text-muted font-bold px-2 py-0.5 rounded-md">
-                  Order by 6 PM the day before
-                </span>
-              </div>
+                <p className="flex gap-3 border-t border-line mt-4 pt-3">
+                  <MapPin className="w-5 h-5 text-berry shrink-0 mt-0.5" />
+                  <span><span className="font-semibold">{selectedCollege?.pickupPoint || 'CakeCampus Point'}</span><span className="block text-sm text-muted">{selectedCollege?.name || customerUser?.college || 'Your campus'}</span></span>
+                </p>
+              </section>
 
-              <div className="space-y-2">
-                <input
-                  id="pickup-date-input"
-                  type="date"
-                  min={earliestDateStr}
-                  value={pickupDate}
-                  onChange={(e) => setPickupDate(e.target.value)}
-                  required
-                  className="field"
-                />
-                <div className="bg-berry/10 p-3 rounded-xl border border-line text-sm text-ink flex items-start gap-2">
-                  <Clock className="w-4 h-4 text-berry shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-bold">Cutoff Policy:</p>
-                    <p className="text-sm text-muted mt-0.5">
-                      Orders for this date close at <strong>6:00 PM the previous day</strong>. Earliest available pickup date is <strong>{DateTime.fromISO(earliestDateStr).toFormat('dd LLL yyyy')}</strong>.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
+              <section>
+                <label><span className="font-serif text-2xl md:text-3xl block">Name or message on the cake</span>
+                  <span className="text-sm text-muted block mb-2">Optional, up to 45 characters</span>
+                  <input type="text" placeholder="Happy 20th birthday Ananya!" value={cakeMessage} onChange={(e) => setCakeMessage(e.target.value.replace(/[<>{}]/g, ''))} maxLength={45} className="field" />
+                </label>
+              </section>
 
-            {/* Customer Details */}
-            <div className="bg-white p-5 rounded-2xl border border-line space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-line pb-3">
-                <h2 className="text-sm font-bold text-ink">
-                  Student / Customer Details
-                </h2>
-                {customerUser ? (
-                  <span className="text-sm bg-emerald-50 text-emerald-800 font-bold px-2.5 py-1 rounded-full border border-emerald-200 inline-flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                    <span>Auto-filled from {customerUser.name}</span>
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAuthModalMode('google');
-                      setIsAuthModalOpen(true);
-                    }}
-                    className="text-sm text-berry hover:text-muted font-bold inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <Sparkles className="w-3 h-3 text-berry" />
-                    <span>Sign in with Google to auto-fill</span>
-                  </button>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-sm font-semibold text-muted">
-                    Full Name <span className="text-berry">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Your full name"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    required
-                    maxLength={100}
-                    onInput={(e: React.FormEvent<HTMLInputElement>) => { e.currentTarget.value = e.currentTarget.value.replace(/[<>\{}]/g, '') }}
-                    className="field"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-sm font-semibold text-muted">
-                    Mobile Phone Number <span className="text-berry">*</span>
-                  </label>
-                  <input
-                    type="tel"
-                    placeholder="e.g. 9848034567"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    required
-                    maxLength={10}
-                    onInput={(e: React.FormEvent<HTMLInputElement>) => { e.currentTarget.value = e.currentTarget.value.replace(/\D/g, '') }}
-                    className="field"
-                  />
-                  {serverConfig?.whatsapp && (
-                    <p className="text-sm text-muted">We’ll send your order confirmation to this number on WhatsApp.</p>
+              <section className="space-y-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+                  <h2 className="font-serif text-2xl md:text-3xl">Your details</h2>
+                  {!customerUser && (
+                    <button type="button" onClick={() => { setAuthModalMode('google'); setIsAuthModalOpen(true); }} className="min-h-11 font-semibold text-berry">Sign in to fill these in</button>
                   )}
                 </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-sm font-semibold text-muted">
-                    Email Address <span className="text-berry">*</span>
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <label><span className="label">Full name</span>
+                    <input type="text" autoComplete="name" value={name} onChange={(e) => setName(e.target.value.replace(/[<>{}]/g, ''))} required maxLength={100} className="field" />
                   </label>
-                  <input
-                    type="email"
-                    placeholder="e.g. student@college.edu"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                    maxLength={254}
-                    className="field"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-sm font-semibold text-muted">
-                    Student Roll Number <span className="text-berry">*</span>
+                  <label><span className="label">Mobile number</span>
+                    <input type="tel" autoComplete="tel-national" placeholder="10 digits" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))} required maxLength={10} className="field" />
+                    {serverConfig?.whatsapp && <span className="block text-sm text-muted mt-1.5">We’ll send your order confirmation to this number on WhatsApp.</span>}
                   </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. 21VV1A0589"
-                    value={rollNumber}
-                    onChange={(e) => setRollNumber(e.target.value)}
-                    required
-                    maxLength={30}
-                    onInput={(e: React.FormEvent<HTMLInputElement>) => { e.currentTarget.value = e.currentTarget.value.toUpperCase().replace(/[^A-Z0-9\-\/]/g, '') }}
-                    className="field uppercase"
-                  />
+                  <label><span className="label">Email</span>
+                    <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} className="field" />
+                  </label>
+                  <label><span className="label">Roll number</span>
+                    <input type="text" placeholder="21VV1A0589" value={rollNumber} onChange={(e) => setRollNumber(e.target.value.toUpperCase().replace(/[^A-Z0-9\-/]/g, ''))} required maxLength={30} className="field" />
+                  </label>
                 </div>
-              </div>
-
-              {/* Cake Message */}
-              <div className="space-y-1.5 pt-2">
-                <label className="text-sm font-semibold text-muted">
-                  Message or Name on Cake (Optional)
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Happy 20th Birthday Ananya!"
-                  value={cakeMessage}
-                  onChange={(e) => setCakeMessage(e.target.value)}
-                  maxLength={45}
-                  onInput={(e: React.FormEvent<HTMLInputElement>) => { e.currentTarget.value = e.currentTarget.value.replace(/[<>\{}]/g, '') }}
-                  className="field"
-                />
-                <span className="text-sm text-muted block text-right">Max 45 chars</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Right 1 Col: Summary & Place Order Button */}
-          <div className="bg-white p-6 rounded-2xl border border-line space-y-5">
-            <h2 className="text-base font-bold text-ink border-b border-line pb-3">
-              Order Summary
-            </h2>
-
-            {/* Items Recap */}
-            <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-              {cart.map(item => (
-                <div key={item.id} className="flex justify-between text-sm text-muted pb-1.5 border-b border-line">
-                  <div>
-                    <span className="font-semibold text-ink">{item.qty}x {item.cakeName}</span>
-                    <span className="block text-sm text-muted">{item.weightKey} • {item.flavourKey}</span>
-                  </div>
-                  <span className="font-bold text-ink">₹{item.lineTotal}</span>
-                </div>
-              ))}
+              </section>
             </div>
 
-            {/* Totals */}
-            <div className="space-y-2 text-sm text-muted pt-2 border-t border-line">
-              <div className="flex justify-between">
-                <span>Items Total</span>
-                <span className="font-semibold text-ink">₹{itemsTotal}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Campus Delivery Charge</span>
-                <span className="font-semibold text-ink">₹{localDeliveryCharge}</span>
-              </div>
-              <div className="pt-2 border-t border-line flex justify-between items-baseline font-bold text-base text-ink">
-                <span>Total Payable</span>
-                <span className="text-xl text-berry font-semibold">₹{localGrandTotal}</span>
+            <div className="rounded-3xl bg-blush p-5 md:p-7 space-y-5 md:sticky md:top-28">
+              <section>
+                <h2 className="font-serif text-2xl mb-3">Your order</h2>
+                <ul className="space-y-2.5">
+                  {cart.map(item => (
+                    <li key={item.id} className="flex justify-between gap-4">
+                      <span>{item.qty} × {item.cakeName}<span className="block text-sm text-muted">{[item.weightKey, item.flavourKey, ...(item.toppingKeys || []), ...(item.addOnKeys || [])].join(', ')}</span></span>
+                      <span>₹{item.lineTotal}</span>
+                    </li>
+                  ))}
+                  <li className="flex justify-between text-muted border-t border-line pt-2.5"><span>Campus delivery</span><span>₹{localDeliveryCharge}</span></li>
+                  <li className="flex justify-between font-bold text-lg"><span>Total</span><span>₹{localGrandTotal}</span></li>
+                </ul>
+              </section>
+              <div className="action-bar">
+                <button type="submit" disabled={isLoading} className="btn-primary w-full min-h-14! justify-between!">
+                  <span>₹{localGrandTotal}</span>
+                  <span className="inline-flex items-center gap-2">{isLoading && <Loader2 className="w-4 h-4 animate-spin" />}{isLoading ? 'Placing your order…' : 'Continue to payment'}</span>
+                </button>
               </div>
             </div>
+          </form>
+        )}
 
-            {/* Payment Trust Badges */}
-            <div className="bg-blush p-3 rounded-xl border border-line space-y-1.5 text-sm text-muted">
-              <div className="flex items-center gap-1.5 font-bold text-ink">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Campus Secure Pre-Order</span>
-              </div>
-              <p className="text-sm text-muted">
-                Pickup date is locked and scheduled fresh for {selectedCollege?.pickupPoint || 'CakeCampus Point'}.
-              </p>
-            </div>
-
-            {/* Submit Button */}
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="btn-primary w-full min-h-14!"
-            >
-              {isLoading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Preparing Payment...</span>
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Proceed to Payment</span>
-                </>
-              )}
+        {step === 'payment' && payOnline && (
+          <div className="panel max-w-xl mx-auto p-6 space-y-5 text-center">
+            <p className="text-muted">Order {finalOrderId}</p>
+            <p className="text-4xl font-bold">₹{finalTotalAmount}</p>
+            <button type="button" onClick={handlePayOnline} disabled={isLoading} className="btn-primary w-full min-h-14!">
+              {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}{isLoading ? 'Waiting for payment…' : `Pay ₹${finalTotalAmount}`}
             </button>
+            <p className="text-sm text-muted">Use GPay, PhonePe, Paytm or any UPI app. Payments are handled by Razorpay, and you don’t need to send a screenshot.</p>
           </div>
-        </form>
-      )}
+        )}
 
-      {step === 'payment' && payOnline && (
-        <div className="max-w-2xl mx-auto bg-white p-6 rounded-2xl border-2 border-berry/30 space-y-6 text-center">
-          <p className="text-base text-muted font-medium">Order ID: <span className="font-bold text-ink">{finalOrderId}</span></p>
-          <div className="space-y-1">
-            <p className="text-base font-bold text-muted">Amount to Pay</p>
-            <p className="text-3xl font-semibold text-berry font-serif">₹{finalTotalAmount}</p>
-          </div>
-          <button type="button" onClick={handlePayOnline} disabled={isLoading} className="btn-primary w-full min-h-14!">
-            {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
-            <span>{isLoading ? 'Waiting for payment...' : `Pay ₹${finalTotalAmount}`}</span>
-          </button>
-          <p className="text-sm text-muted">
-            Use GPay, PhonePe, Paytm or any UPI app. Payments are handled by Razorpay, and you don’t need to send a screenshot.
-          </p>
-        </div>
-      )}
-
-      {step === 'payment' && !payOnline && (
-        <form onSubmit={handlePaymentSubmit} className="max-w-2xl mx-auto space-y-6">
-          {createdOrder?.status === 'PAYMENT_REJECTED' && (
-            <div className="bg-amber-50 p-3.5 rounded-xl border border-amber-300 text-sm text-amber-950 leading-relaxed">
-              <strong>Payment rejected:</strong> {createdOrder.order?.payment?.rejectionReason || 'Payment could not be verified.'}
-              <p className="mt-1">If the money has already left your account, <strong>don't pay again</strong>. Just enter the correct reference number and screenshot below.</p>
-            </div>
-          )}
-          <div className="bg-white p-6 rounded-2xl border-2 border-berry/30 space-y-6">
-            <div className="text-center space-y-2">
-              <h2 className="text-xl font-semibold text-ink flex items-center justify-center gap-2">
-                <QrCode className="w-5 h-5 text-berry" />
-                Scan to Pay
-              </h2>
-              <p className="text-base text-muted font-medium">Order ID: <span className="font-bold text-ink">{finalOrderId}</span></p>
-            </div>
-
-            <div className="bg-blush p-6 rounded-2xl border border-line space-y-6">
-              <div className="flex flex-col items-center gap-4">
-                <div className="relative bg-white p-3 rounded-2xl border-2 border-line">
-                  <img
-                    src={qrImageUrl}
-                    alt="Campus UPI QR"
-                    className="w-48 h-48 object-contain"
-                  />
-                </div>
-                
-                <div className="text-center space-y-1">
-                  <p className="text-base font-bold text-muted">Amount to Pay</p>
-                  <div className="flex items-center justify-center gap-2">
-                    <p className="text-3xl font-semibold text-berry font-serif">₹{finalTotalAmount}</p>
-                    <button
-                      type="button"
-                      onClick={() => handleCopy(finalTotalAmount.toString(), 'amount')}
-                      className="p-1.5 rounded-lg bg-berry/15 hover:bg-berry/20 text-muted cursor-pointer transition-colors"
-                      title="Copy Amount"
-                    >
-                      {copiedAmount ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="w-full space-y-3">
-                  <div className="bg-white p-3 rounded-xl border border-line flex items-center justify-between gap-3">
-                    <div className="truncate">
-                      <span className="text-sm text-muted block font-semibold mb-0.5">UPI ID</span>
-                      <span className="font-bold text-ink">{finalUpiId}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleCopy(finalUpiId, 'upi')}
-                      className="px-3 py-1.5 rounded-lg bg-blush hover:bg-berry/15 text-muted font-bold text-sm flex items-center gap-1.5 shrink-0 cursor-pointer"
-                    >
-                      {copiedUpi ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                      <span>{copiedUpi ? 'Copied' : 'Copy'}</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Direct UPI App launcher */}
-                <a
-                  href={upiIntentUrl}
-                  className="w-full py-3 px-4 rounded-xl border border-ink/25 hover:bg-white text-ink font-bold text-base flex items-center justify-center gap-2 transition-all"
-                >
-                  <span>Pay via UPI App (GPay / PhonePe / Paytm)</span>
-                </a>
+        {step === 'payment' && !payOnline && (
+          <form onSubmit={handlePaymentSubmit} className="space-y-3 md:space-y-6">
+            {createdOrder?.status === 'PAYMENT_REJECTED' && (
+              <div className="p-4 rounded-xl bg-amber-50 text-amber-950">
+                <strong>We couldn’t confirm your payment.</strong> {createdOrder.order?.payment?.rejectionReason}
+                <p className="mt-1">If the money has already left your account, <strong>don’t pay again</strong>. Send the correct reference number and screenshot below.</p>
               </div>
-            </div>
+            )}
+            <div className="grid md:grid-cols-2 gap-8 md:gap-14 items-start">
+              <section className="rounded-3xl bg-blush p-5 md:p-8 text-center">
+                <h2 className="font-serif text-2xl md:text-3xl text-left">1. Pay <span className="font-sans font-bold">₹{finalTotalAmount}</span></h2>
+                <p className="text-sm text-muted text-left">Order {finalOrderId}</p>
+                <a href={upiIntentUrl} className="btn-primary w-full mt-4 md:hidden!">Open your UPI app</a>
+                <p className="text-sm text-muted mt-4 md:hidden">or scan this code from another phone</p>
+                <img src={qrImageUrl} alt={`UPI QR code to pay ₹${finalTotalAmount} to ${finalUpiId}`} className="w-48 h-48 md:w-56 md:h-56 object-contain mx-auto my-4 rounded-2xl bg-white p-2" />
+                <dl className="border-t border-berry/15 divide-y divide-berry/15 text-left">
+                  {([['UPI ID', finalUpiId, finalUpiId, 'upi', copiedUpi], ['Amount', `₹${finalTotalAmount}`, String(finalTotalAmount), 'amount', copiedAmount]] as const).map(([label, shown, value, type, copied]) => (
+                    <div key={type} className="grid grid-cols-[1fr_auto] items-center gap-x-3 py-2">
+                      <dt className="text-sm text-muted">{label}</dt>
+                      <dd className="row-start-2 min-w-0 font-semibold wrap-anywhere">{shown}</dd>
+                      <dd className="row-span-2"><button type="button" onClick={() => handleCopy(value, type)} aria-label={`Copy ${label}`} className="min-h-11 px-2 -mr-2 font-semibold text-berry inline-flex items-center gap-1.5">{copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}{copied ? 'Copied' : 'Copy'}</button></dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
 
-            <div className="space-y-5 pt-4 border-t border-line">
-              <div className="space-y-2">
-                <label className="text-base font-bold text-ink block">
-                  UPI UTR / Transaction Reference Number <span className="text-red-600">*</span>
+              <section className="space-y-5 md:py-8">
+                <div>
+                  <h2 className="font-serif text-2xl md:text-3xl">2. Show us you paid</h2>
+                  <p className="text-sm text-muted">We check both of these before we confirm your order.</p>
+                </div>
+                <label className="block"><span className="label">UPI reference number (UTR)</span>
+                  <input type="text" inputMode="numeric" placeholder="312345678901" value={upiUtr} onChange={(e) => setUpiUtr(e.target.value.replace(/[^A-Za-z0-9]/g, ''))} minLength={8} maxLength={30} required className="field" />
+                  <span className="block text-sm text-muted mt-1.5">The 12-digit number on your GPay, PhonePe or Paytm receipt.</span>
                 </label>
-                <input
-                  type="text"
-                  placeholder="e.g. 312345678901 (12-digit number)"
-                  value={upiUtr}
-                  onChange={(e) => setUpiUtr(e.target.value)}
-                  minLength={8}
-                  maxLength={30}
-                  onInput={(e: React.FormEvent<HTMLInputElement>) => { e.currentTarget.value = e.currentTarget.value.replace(/[^A-Za-z0-9]/g, '') }}
-                  required
-                  className="field"
-                />
-                <p className="text-sm text-muted">Enter the 12-digit reference number from your Google Pay, PhonePe, or Paytm receipt.</p>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-base font-bold text-ink block">
-                    Payment Screenshot <span className="text-red-600">*</span>
-                  </label>
-                  <span className="text-sm font-bold text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded-md">
-                    Required for Admin Verification
-                  </span>
-                </div>
-                
-                {!screenshotPreview ? (
-                  <label className="border-2 border-dashed border-berry/35 hover:border-berry rounded-xl p-6 flex flex-col items-center justify-center gap-2 bg-blush hover:bg-berry/10 cursor-pointer transition-colors">
-                    <div className="w-10 h-10 rounded-full bg-berry/15 flex items-center justify-center text-berry">
-                      <Upload className="w-5 h-5" />
+                <div>
+                  <p className="label">Payment screenshot</p>
+                  {!screenshotPreview ? (
+                    <label className="min-h-28 border-2 border-dashed border-ink/40 hover:border-berry rounded-3xl p-4 flex flex-col items-center justify-center text-center gap-1 cursor-pointer focus-within:outline-2 focus-within:outline-berry focus-within:outline-offset-2">
+                      <Upload className="w-6 h-6 text-berry" />
+                      <span className="font-semibold">Upload the screenshot</span>
+                      <span className="text-sm text-muted">JPG, PNG or WebP, up to 5 MB</span>
+                      <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => e.target.files && processImageFile(e.target.files[0])} />
+                    </label>
+                  ) : (
+                    <div className="flex items-center gap-4 p-3 rounded-xl bg-emerald-50 text-emerald-900">
+                      <img src={screenshotPreview} alt="Your payment screenshot" className="w-16 h-20 rounded-lg object-cover" />
+                      <span className="flex-1 font-semibold">Screenshot added</span>
+                      <button type="button" onClick={() => { setScreenshotPreview(null); setScreenshotBase64(null); }} aria-label="Remove screenshot" className="icon-btn hover:bg-emerald-100!"><X className="w-5 h-5" /></button>
                     </div>
-                    <span className="text-sm font-bold text-ink">Click to upload payment screenshot</span>
-                    <span className="text-sm text-muted">JPEG, PNG, WebP up to 5MB (Screenshot with UTR & Amount)</span>
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      className="hidden"
-                      onChange={(e) => e.target.files && processImageFile(e.target.files[0])}
-                    />
-                  </label>
-                ) : (
-                  <div className="relative inline-block bg-blush p-2 rounded-xl border border-line">
-                    <img src={screenshotPreview} alt="Screenshot Preview" className="h-36 rounded-lg border border-line object-cover" />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setScreenshotPreview(null);
-                        setScreenshotBase64(null);
-                      }}
-                      className="absolute -top-2 -right-2 bg-red-600 text-white p-1 rounded-full hover:bg-red-700 cursor-pointer shadow-md"
-                      title="Remove Screenshot"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                    <p className="text-sm font-bold text-emerald-700 mt-1.5 flex items-center gap-1">
-                      <Check className="w-3.5 h-3.5" /> Screenshot Attached
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              <div className="bg-amber-50 p-3.5 rounded-xl border border-amber-300 flex gap-2.5">
-                <AlertCircle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
-                <p className="text-sm text-amber-950 font-medium leading-relaxed">
-                  <strong>Verification Notice:</strong> Admin verifies both the UTR number and the payment screenshot against the bank statement before confirming your order.
-                </p>
-              </div>
-
-              <button
-                type="submit"
-                disabled={isLoading || !upiUtr || upiUtr.length < 8 || !screenshotBase64}
-                className="btn-primary w-full min-h-14!"
-              >
-                {isLoading ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Submitting Payment Proof...</span>
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>Confirm Order &amp; Submit Payment Details</span>
-                  </>
-                )}
-              </button>
+                  )}
+                </div>
+                <div className="action-bar">
+                  <button type="submit" disabled={isLoading || !upiUtr || upiUtr.length < 8 || !screenshotBase64} className="btn-primary w-full min-h-14!">
+                    {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}{isLoading ? 'Sending…' : 'Send payment details'}
+                  </button>
+                </div>
+              </section>
             </div>
-          </div>
-        </form>
-      )}
+          </form>
+        )}
+      </div>
     </div>
   );
 };
-
-

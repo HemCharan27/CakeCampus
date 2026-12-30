@@ -4,32 +4,31 @@ import { SUPPORT } from '../config';
 import { ScreenType } from '../types';
 
 const LINKS: [ScreenType, string][] = [
-  ['catalog', 'Menu'], ['track', 'My orders'], ['about', 'About'], ['contact', 'Contact and FAQ'], ['admin', 'Admin']
+  ['catalog', 'Menu'], ['track', 'My orders'], ['about', 'About'], ['contact', 'Help and contact'], ['admin', 'Admin']
 ];
 
 export const Footer: React.FC = () => {
-  const { setCurrentScreen, selectedCollege } = useApp();
+  const { currentScreen, setCurrentScreen, selectedCollege } = useApp();
+  const link = 'min-h-11 md:min-h-8 inline-flex items-center hover:text-ink hover:underline underline-offset-4';
   return (
-    <footer className="bg-ink text-white/75 pb-24 md:pb-0">
-      <div className="max-w-6xl mx-auto px-5 sm:px-8 py-12 grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
-        <div className="space-y-3">
-          <p className="font-serif text-3xl text-white">CakeCampus</p>
-          <p className="max-w-xs">Fresh cakes and biscuits, collected on your campus.</p>
+    // Phones show it at the end of the home page only; the other screens end like an app does
+    <footer className={`bg-blush text-muted pb-36 md:pb-0 ${currentScreen === 'home' ? '' : 'hidden md:block'}`}>
+      <div className="max-w-7xl mx-auto px-5 sm:px-8 py-9 md:py-14 grid gap-6 md:grid-cols-[1.3fr_1fr_1fr_1fr]">
+        <div>
+          <p className="font-serif text-3xl text-ink">CakeCampus</p>
+          <p className="mt-1">Fresh cakes and biscuits, collected on your campus.</p>
         </div>
-        <nav aria-label="Footer" className="flex flex-col items-start gap-2.5">
-          {LINKS.map(([screen, label]) => (
-            <button key={screen} onClick={() => setCurrentScreen(screen)} className="hover:text-white hover:underline underline-offset-4">{label}</button>
-          ))}
+        <nav aria-label="Footer" className="grid grid-cols-2 md:grid-cols-1 justify-items-start">
+          {LINKS.map(([screen, label]) => <button key={screen} onClick={() => setCurrentScreen(screen)} className={link}>{label}</button>)}
         </nav>
-        <div className="space-y-2.5">
-          <p className="font-semibold text-white">Collect from</p>
-          <p>{selectedCollege?.pickupPoint || 'CakeCampus Point'}<br />{selectedCollege?.name}</p>
-          <p>{SUPPORT.pickupHours}, daily</p>
+        <div>
+          <p className="font-semibold text-ink mb-1">Collect from</p>
+          <p>{selectedCollege?.pickupPoint || 'CakeCampus Point'}<br />{selectedCollege?.name}<br />{SUPPORT.pickupHours}, daily</p>
         </div>
-        <div className="space-y-2.5">
-          <p className="font-semibold text-white">Get help</p>
-          <p><a className="hover:text-white hover:underline underline-offset-4" href={`tel:${SUPPORT.phone.replace(/\s/g, '')}`}>{SUPPORT.phone}</a></p>
-          <p><a className="hover:text-white hover:underline underline-offset-4 break-all" href={`mailto:${SUPPORT.email}`}>{SUPPORT.email}</a></p>
+        <div className="flex flex-col items-start">
+          <p className="font-semibold text-ink">Get help</p>
+          <a className={link} href={`tel:${SUPPORT.phone.replace(/\s/g, '')}`}>{SUPPORT.phone}</a>
+          <a className={`${link} break-all`} href={`mailto:${SUPPORT.email}`}>{SUPPORT.email}</a>
         </div>
       </div>
     </footer>

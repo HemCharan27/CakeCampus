@@ -46,55 +46,50 @@ export const CollegeSelectScreen: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-white text-ink">
-      <header className="border-b border-line">
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 h-18 flex items-center justify-between">
-          <span className="font-serif text-2xl sm:text-3xl">CakeCampus</span>
-          <button onClick={() => logoutCustomer()} className="min-h-11 text-muted hover:text-ink underline underline-offset-4">Sign out</button>
+    <div className="min-h-dvh bg-white text-ink">
+      <header className="sticky top-0 z-10 bg-white">
+        <div className="max-w-2xl mx-auto px-5 pb-3">
+          <div className="h-16 flex items-center justify-between">
+            <span className="font-serif text-2xl">CakeCampus</span>
+            <button onClick={() => logoutCustomer()} className="min-h-11 px-2 -mr-2 font-semibold underline underline-offset-4">Sign out</button>
+          </div>
+          <label className="relative block">
+            <span className="sr-only">Search campuses</span>
+            <Search className="w-5 h-5 text-muted absolute left-4 top-1/2 -translate-y-1/2" />
+            <input type="search" placeholder="Search by campus or city" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="field pl-12! rounded-full! bg-blush! border-transparent!" />
+          </label>
         </div>
       </header>
 
-      <main className="page">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-9">
-          <div>
-            <h1 className="page-title">Where are you studying{customerUser ? `, ${customerUser.name.split(' ')[0]}` : ''}?</h1>
-            <p className="text-lg text-muted mt-3">We’ll bring your orders to the pickup point on your campus.</p>
-          </div>
-          <label className="relative block lg:w-80 shrink-0">
-            <span className="sr-only">Search campuses</span>
-            <Search className="w-5 h-5 text-muted absolute left-4 top-1/2 -translate-y-1/2" />
-            <input type="search" placeholder="Search by name or city" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="field pl-12! rounded-full!" />
-          </label>
-        </div>
+      <main className="max-w-2xl mx-auto px-5 py-5">
+        <h1 className="font-serif text-4xl md:text-5xl leading-tight">Choose your campus{customerUser ? `, ${customerUser.name.split(' ')[0]}` : ''}</h1>
+        <p className="text-muted mt-2 mb-5">We bring your orders to the pickup point there.</p>
 
-        {errorMessage && <p role="alert" className="p-4 mb-6 rounded-xl bg-red-50 text-red-900">{errorMessage}</p>}
+        {errorMessage && <p role="alert" className="notice-error mb-4">{errorMessage}</p>}
 
         {isLoadingColleges && colleges.length === 0 ? (
-          <p className="py-20 text-center text-muted">Loading campuses…</p>
+          <p role="status" className="py-16 text-center text-muted">Loading campuses…</p>
         ) : filteredColleges.length === 0 ? (
-          <p className="py-20 text-center text-muted text-lg">No campus matches that search.</p>
+          <p className="py-16 text-center text-muted">No campus matches that search.</p>
         ) : (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          <ul className="space-y-3">
             {filteredColleges.map((college) => {
               const id = college.id || college._id || college.name;
               const isSelected = selectedId === id || selectedCollege?.name === college.name;
               return (
-                <button
-                  key={id}
-                  onClick={() => handleSelectAndProceed(college)}
-                  disabled={isSubmitting}
-                  className={`text-left rounded-2xl p-6 border transition-colors flex flex-col ${isSelected ? 'border-berry ring-1 ring-berry bg-berry/5' : 'border-ink/20 hover:border-ink hover:bg-blush'}`}
-                >
-                  <span className="flex justify-between gap-3">
-                    <span className="font-serif text-2xl leading-snug">{college.name}</span>
-                    {isSelected && (isSubmitting ? <Loader2 className="w-5 h-5 mt-1.5 animate-spin text-berry" /> : <Check className="w-5 h-5 mt-1.5 text-berry" />)}
-                  </span>
-                  <span className="text-muted mt-1 mb-8">{college.location}</span>
-                  <span className="mt-auto flex items-start gap-2"><MapPin className="w-4 h-4 mt-1 text-berry shrink-0" />{college.pickupPoint}</span>
-                </button>
+                <li key={id}>
+                  <button onClick={() => handleSelectAndProceed(college)} disabled={isSubmitting} aria-pressed={isSelected} className={`w-full p-5 rounded-3xl border border-line text-left flex items-center gap-3.5 hover:bg-blush ${isSelected ? 'bg-cream border-transparent!' : ''}`}>
+                    <MapPin className="w-6 h-6 text-berry shrink-0" />
+                    <span className="flex-1 min-w-0">
+                      <span className="block font-serif text-xl leading-tight">{college.name}</span>
+                      <span className="block text-sm text-muted">{[college.pickupPoint, college.location].filter(Boolean).join(', ')}</span>
+                    </span>
+                    {isSelected && (isSubmitting ? <Loader2 className="w-5 h-5 animate-spin text-berry" /> : <Check className="w-5 h-5 text-berry" />)}
+                  </button>
+                </li>
               );
             })}
-          </div>
+          </ul>
         )}
       </main>
     </div>

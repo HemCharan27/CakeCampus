@@ -25,7 +25,7 @@ export const SignInScreen: React.FC = () => {
   const handleGoogleSignIn = async () => {
     setErrorMessage(null);
     if (!auth) {
-      setErrorMessage('Google Sign-In requires Firebase configuration. Please sign in with Email & Password below or configure VITE_FIREBASE_API_KEY.');
+      setErrorMessage('Google sign-in isn’t available right now. Use your email and password below.');
       return;
     }
     setIsLoading(true);
@@ -101,27 +101,23 @@ export const SignInScreen: React.FC = () => {
   const switchMode = (m: 'login' | 'register') => { setMode(m); setErrorMessage(null); };
 
   return (
-    <div className="min-h-screen grid lg:grid-cols-[1.1fr_1fr] bg-white text-ink">
-      <div className="relative bg-ink text-white min-h-72 lg:min-h-screen flex flex-col justify-end">
-        <img src="/hero_cake.jpg" alt="A slice of chocolate strawberry cake being lifted, dripping with ganache" className="absolute inset-0 w-full h-full object-cover object-[62%_40%]" />
-        <div className="absolute inset-0 bg-linear-to-t from-ink via-ink/35 to-ink/40" />
-        <p className="absolute top-6 left-5 sm:left-10 font-serif text-3xl">CakeCampus</p>
-        <div className="relative px-5 sm:px-10 pt-28 pb-8 lg:pb-14 max-w-xl space-y-3">
-          <h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl leading-[1.04]">Order today, celebrate tomorrow</h1>
-          <p className="text-lg text-white/85">Fresh cakes and biscuits, ordered by 6 PM and collected on your campus the next day.</p>
+    <div className="min-h-dvh bg-ink md:bg-blush text-ink md:flex md:items-center md:justify-center md:p-8">
+      <div className="md:w-full md:max-w-5xl md:grid md:grid-cols-2 md:rounded-3xl md:overflow-hidden md:bg-white md:border md:border-line">
+        <div className="relative bg-ink text-white h-72 md:h-auto flex flex-col justify-end">
+          <img src="/hero_cake.jpg" alt="" className="absolute inset-0 w-full h-full object-cover object-[70%_30%]" />
+          <div className="absolute inset-0 bg-linear-to-t from-ink via-ink/40 to-ink/30" />
+          <p className="absolute top-4 left-5 md:top-9 md:left-9 font-serif text-2xl">CakeCampus</p>
+          <div className="relative px-5 pb-10 md:p-9">
+            <h1 className="font-serif text-4xl md:text-6xl leading-[1.02]">Order today, celebrate tomorrow</h1>
+            <p className="mt-1.5 text-white/90 hidden md:block">Fresh cakes and biscuits, ordered by 6 PM and collected on your campus the next day.</p>
+          </div>
         </div>
-      </div>
 
-      <main className="flex items-center justify-center px-5 sm:px-10 py-10">
-        <div className="w-full max-w-md space-y-6">
-          <div>
-            <h2 className="font-serif text-3xl sm:text-4xl">{mode === 'register' ? 'Create your account' : 'Welcome back'}</h2>
-            <p className="text-muted mt-2">
-              {mode === 'register' ? 'Already have one? ' : 'New here? '}
-              <button type="button" onClick={() => switchMode(mode === 'register' ? 'login' : 'register')} className="text-berry font-semibold underline underline-offset-4">
-                {mode === 'register' ? 'Sign in' : 'Create an account'}
-              </button>
-            </p>
+        <main className="relative -mt-6 md:mt-0 rounded-t-3xl md:rounded-none bg-white px-5 py-6 md:p-10 space-y-5 min-h-[calc(100dvh-16.5rem)] md:min-h-0">
+          <div role="group" aria-label="New or returning" className="grid grid-cols-2 p-1 rounded-full bg-cream">
+            {([['register', 'New account'], ['login', 'Sign in']] as const).map(([m, label]) => (
+              <button key={m} type="button" onClick={() => switchMode(m)} aria-pressed={mode === m} className={`min-h-11 rounded-full font-semibold ${mode === m ? 'bg-white text-berry shadow-sm' : 'text-cocoa'}`}>{label}</button>
+            ))}
           </div>
 
           <button type="button" onClick={handleGoogleSignIn} disabled={isLoading} className="btn-line w-full">
@@ -148,8 +144,8 @@ export const SignInScreen: React.FC = () => {
 
           <div className="flex items-center gap-4 text-muted"><span className="grow border-t border-line" />or use your email<span className="grow border-t border-line" /></div>
 
-          {errorMessage && <p role="alert" className="p-4 rounded-xl bg-red-50 text-red-900">{errorMessage}</p>}
-          {successMessage && <p role="status" className="p-4 rounded-xl bg-emerald-50 text-emerald-900">{successMessage}</p>}
+          {errorMessage && <p role="alert" className="notice-error">{errorMessage}</p>}
+          {successMessage && <p role="status" className="notice-ok">{successMessage}</p>}
 
           <form onSubmit={mode === 'login' ? handleEmailLogin : handleRegister} className="space-y-4">
             {mode === 'register' && (
@@ -173,18 +169,18 @@ export const SignInScreen: React.FC = () => {
             <label className="block space-y-1.5"><span className="font-medium">Password</span>
               <input type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={e => setPassword(e.target.value)} required minLength={4} maxLength={128} className="field" />
             </label>
-            <button type="submit" disabled={isLoading} className="btn-primary w-full min-h-13!">
+            <button type="submit" disabled={isLoading} className="btn-primary w-full min-h-14!">
               {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
               {mode === 'login' ? 'Sign in' : 'Create account'}
             </button>
           </form>
 
-          <div className="flex flex-wrap justify-between gap-3 text-muted border-t border-line pt-5">
-            <a href={`mailto:${SUPPORT.email}`} className="hover:text-ink underline underline-offset-4">Need help?</a>
-            <button onClick={() => setCurrentScreen('admin')} className="hover:text-ink underline underline-offset-4">Admin sign in</button>
+          <div className="flex flex-wrap justify-between gap-3 text-muted border-t border-line pt-3">
+            <a href={`mailto:${SUPPORT.email}`} className="min-h-11 inline-flex items-center hover:text-ink underline underline-offset-4">Need help?</a>
+            <button onClick={() => setCurrentScreen('admin')} className="min-h-11 inline-flex items-center hover:text-ink underline underline-offset-4">Admin sign in</button>
           </div>
-        </div>
-      </main>
+        </main>
+      </div>
     </div>
   );
 };
