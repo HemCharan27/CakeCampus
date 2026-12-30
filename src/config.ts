@@ -42,6 +42,16 @@ export function orderDeadline(now: DateTime = DateTime.now()) {
   };
 }
 
+// The one college we serve. Its pickup point comes from the server's record with this code when there is one.
+export const COLLEGE = {
+  id: 'vvitu',
+  name: 'Vasireddy Venkatadri International Technological University',
+  code: 'VVITU',
+  location: 'Nambur',
+  pickupPoint: 'N-block',
+  isActive: true
+};
+
 // Shown in the footer, contact page and FAQ
 export const SUPPORT = {
   email: 'cakecampuss@gmail.com',

@@ -204,10 +204,10 @@ export const CheckoutScreen: React.FC = () => {
           phone: phone.trim(),
           email: email.trim(),
           rollNumber: rollNumber.trim().toUpperCase(),
-          college: selectedCollege?.name || customerUser?.college || ''
+          college: selectedCollege.name
         },
-        college: selectedCollege?.name || customerUser?.college || '',
-        pickupPoint: selectedCollege?.pickupPoint || 'CakeCampus Point',
+        college: selectedCollege.name,
+        pickupPoint: selectedCollege.pickupPoint,
         cakeMessage: cakeMessage.trim(),
         pickupDate: pickupDate.trim(),
         items: cart.map(item => ({
@@ -420,7 +420,7 @@ export const CheckoutScreen: React.FC = () => {
                 </label>
                 <p className="flex gap-3 border-t border-line mt-4 pt-3">
                   <MapPin className="w-5 h-5 text-berry shrink-0 mt-0.5" />
-                  <span><span className="font-semibold">{selectedCollege?.pickupPoint || 'CakeCampus Point'}</span><span className="block text-sm text-muted">{selectedCollege?.name || customerUser?.college || 'Your campus'}</span></span>
+                  <span><span className="font-semibold">{selectedCollege.pickupPoint}</span><span className="block text-sm text-muted">{selectedCollege.name}</span></span>
                 </p>
               </section>
 

@@ -7,7 +7,6 @@ import { CartBar } from './components/CartBar';
 import { AuthModal } from './components/AuthModal';
 
 import { SignInScreen } from './components/screens/SignInScreen';
-import { CollegeSelectScreen } from './components/screens/CollegeSelectScreen';
 import { HomeScreen } from './components/screens/HomeScreen';
 import { CakesCatalogScreen } from './components/screens/CakesCatalogScreen';
 import { CakeDetailScreen } from './components/screens/CakeDetailScreen';
@@ -24,7 +23,6 @@ const AppContent: React.FC = () => {
     currentScreen,
     customerToken,
     customerUser,
-    selectedCollege,
     isAuthModalOpen,
     setIsAuthModalOpen,
     authModalMode
@@ -45,10 +43,6 @@ const AppContent: React.FC = () => {
 
   if (!customerToken && !customerUser) {
     return <SignInScreen />;
-  }
-
-  if ((!selectedCollege && !customerUser?.college) || currentScreen === 'college-select') {
-    return <CollegeSelectScreen />;
   }
 
   const renderScreen = () => {

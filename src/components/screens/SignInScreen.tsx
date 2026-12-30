@@ -3,7 +3,7 @@ import { signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
 import { auth } from '../../firebase';
 import { useApp } from '../../context/AppContext';
 import { Loader2 } from 'lucide-react';
-import { SUPPORT } from '../../config';
+import { COLLEGE, SUPPORT } from '../../config';
 
 export const SignInScreen: React.FC = () => {
   const { loginCustomer, loginWithGoogle, registerCustomer, setCurrentScreen } = useApp();
@@ -38,7 +38,7 @@ export const SignInScreen: React.FC = () => {
 
       if (res.success) {
         setSuccessMessage('Google Sign-In successful!');
-        setCurrentScreen('college-select');
+        setCurrentScreen('home');
       } else {
         setErrorMessage(res.error || 'Google authentication failed.');
       }
@@ -65,7 +65,7 @@ export const SignInScreen: React.FC = () => {
 
     if (res.success) {
       setSuccessMessage('Logged in successfully!');
-      setCurrentScreen('college-select');
+      setCurrentScreen('home');
     } else {
       setErrorMessage(res.error || 'Failed to log in.');
     }
@@ -92,7 +92,7 @@ export const SignInScreen: React.FC = () => {
 
     if (res.success) {
       setSuccessMessage('Account created successfully!');
-      setCurrentScreen('college-select');
+      setCurrentScreen('home');
     } else {
       setErrorMessage(res.error || 'Registration failed.');
     }
@@ -114,6 +114,7 @@ export const SignInScreen: React.FC = () => {
         </div>
 
         <main className="relative -mt-6 md:mt-0 rounded-t-3xl md:rounded-none bg-white px-5 py-6 md:p-10 space-y-5 min-h-[calc(100dvh-16.5rem)] md:min-h-0">
+          <p className="text-muted">For students of {COLLEGE.name} ({COLLEGE.code})</p>
           <div role="group" aria-label="New or returning" className="grid grid-cols-2 p-1 rounded-full bg-cream">
             {([['register', 'New account'], ['login', 'Sign in']] as const).map(([m, label]) => (
               <button key={m} type="button" onClick={() => switchMode(m)} aria-pressed={mode === m} className={`min-h-11 rounded-full font-semibold ${mode === m ? 'bg-white text-berry shadow-sm' : 'text-cocoa'}`}>{label}</button>

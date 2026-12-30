@@ -148,7 +148,6 @@ export interface OrderData {
 
 export type ScreenType = 
   | 'signin'
-  | 'college-select'
   | 'home'
   | 'catalog'
   | 'cake-detail'
