@@ -345,7 +345,7 @@ async function runTests() {
 
   const at = (hour: number) => orderDeadline(DateTime.fromISO(`2026-12-26T${hour}:00`, { zone: IST_ZONE }));
   assert(at(17).earliestPickup === '2026-12-27' && at(18).earliestPickup === '2026-12-28' && at(18).text.endsWith('Monday'), 'Deadline wording follows the 6 PM cutoff');
-  assert(at(17).timeLeft === '1h 0m' && at(17).pickupDay === 'tomorrow' && at(18).timeLeft === '24h 0m' && at(18).pickupDay === 'Monday', 'Countdown runs to the next 6 PM cutoff');
+  assert(at(17).timeLeft === '1h' && at(17).pickupDay === 'tomorrow' && at(18).timeLeft === '24h' && at(18).pickupDay === 'Monday', 'Countdown runs to the next 6 PM cutoff');
 
   // --- 10. Test Cake Photo Storage ---
   console.log('\n--- 10. Testing Cake Photo Storage ---');

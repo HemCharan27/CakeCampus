@@ -19,7 +19,7 @@ export const BottomNav: React.FC = () => {
         const active = currentScreen === key;
         return (
           <button key={key} onClick={() => setCurrentScreen(key)} aria-current={active ? 'page' : undefined}
-            className={`h-16 flex flex-col items-center justify-center gap-1 text-xs font-semibold border-t-3 ${active ? 'text-berry border-berry' : 'text-muted border-transparent'}`}>
+            className={`h-16 flex flex-col items-center justify-center gap-1 text-xs font-semibold ${active ? 'text-berry' : 'text-muted'}`}>
             <span className="relative">
               <Icon className="w-6 h-6" />
               {key === 'cart' && count > 0 && <span className="absolute -top-1.5 -right-2.5 bg-berry text-white min-w-5 h-5 px-1 rounded-full flex items-center justify-center">{count}</span>}

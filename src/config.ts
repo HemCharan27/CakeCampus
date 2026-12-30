@@ -36,7 +36,7 @@ export function orderDeadline(now: DateTime = DateTime.now()) {
   const minutes = Math.ceil(closesAt.diff(ist, 'minutes').minutes);
   return {
     pickupDay: closed ? pickup.toFormat('cccc') : 'tomorrow',
-    timeLeft: minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`,
+    timeLeft: minutes >= 60 ? `${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}m` : ''}` : `${minutes}m`,
     earliestPickup: pickup.toFormat('yyyy-MM-dd'),
     text: closed ? `Order by 6 PM tomorrow for pickup on ${pickup.toFormat('cccc')}` : 'Order by 6 PM today for pickup tomorrow'
   };

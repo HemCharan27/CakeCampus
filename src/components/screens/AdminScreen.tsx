@@ -1031,7 +1031,7 @@ export const AdminScreen: React.FC = () => {
 
                     <section className="border-t border-line pt-5">
                       <h3 className="font-bold text-lg mb-3">Preview: how customers will see it</h3>
-                      <div inert className="w-40">
+                      <div inert className="w-72 max-w-full">
                         <CakeCard item={{
                           ...editingCake,
                           name: editingCake.name || 'Item name',

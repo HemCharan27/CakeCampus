@@ -54,7 +54,7 @@ const SizeSheet: React.FC<{ item: CakeItem; onClose: () => void }> = ({ item, on
                 <span className="w-28 flex justify-end">
                   {line
                     ? <Stepper qty={line.qty} label={`${item.name}, ${w.key}`} onChange={q => { setError(''); updateCartQty(line.id, q); }} />
-                    : <button type="button" onClick={() => add(w.key, w.price)} aria-label={`Add ${item.name}, ${w.key}`} className="w-full h-11 rounded-xl border border-berry text-berry font-bold hover:bg-berry/8">Add</button>}
+                    : <button type="button" onClick={() => add(w.key, w.price)} aria-label={`Add ${item.name}, ${w.key}`} className="w-full h-11 rounded-full border border-berry text-berry font-bold hover:bg-berry/8">Add</button>}
                 </span>
               </li>
             );
@@ -104,8 +104,8 @@ export const AddToCart: React.FC<{ item: CakeItem }> = ({ item }) => {
   return (
     <>
       {qty > 0
-        ? <Stepper qty={qty} label={item.name} onChange={change} className="shadow-md" />
-        : <button type="button" onClick={() => setIsOpen(true)} aria-haspopup="dialog" aria-label={`Add ${item.name}`} className="h-11 min-w-20 px-4 rounded-xl bg-white border border-berry text-berry font-bold shadow-md hover:bg-blush">Add</button>}
+        ? <Stepper qty={qty} label={item.name} onChange={change}  />
+        : <button type="button" onClick={() => setIsOpen(true)} aria-haspopup="dialog" aria-label={`Add ${item.name}`} className="h-11 min-w-24 px-5 rounded-full bg-berry text-white font-semibold hover:bg-berry-deep">Add</button>}
       {isOpen && <SizeSheet item={item} onClose={() => setIsOpen(false)} />}
     </>
   );

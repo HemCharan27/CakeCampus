@@ -1,15 +1,15 @@
 @import "tailwindcss";
 
-/* Colours come from the hero photo: dark chocolate, strawberry and cream. Change them here, not in the screens. */
+/* Colours come from the hero photo: dark chocolate and strawberry. Change them here, not in the screens. */
 @theme {
   --color-ink: #24120e;
   --color-cocoa: #3a221c;
   --color-berry: #b01e33;
   --color-berry-deep: #8a1426;
   --color-muted: #6b5550;
-  --color-line: #eaddd8;
-  --color-blush: #faf3f1;
-  --color-cream: #f6e6df;
+  --color-line: #f0e2e3;
+  --color-blush: #fdf3f4;
+  --color-cream: #fbe4e7;
   --font-sans: 'Figtree', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-serif: 'Gloock', 'Playfair Display', Georgia, serif;
   --text-xs: 0.8125rem;
@@ -27,7 +27,7 @@
 }
 
 @layer components {
-  .btn-primary, .btn-line { @apply inline-flex items-center justify-center gap-2 min-h-12 px-5 rounded-xl text-base font-semibold transition-colors disabled:opacity-50; }
+  .btn-primary, .btn-line { @apply inline-flex items-center justify-center gap-2 min-h-12 px-6 rounded-full text-base font-semibold transition-colors disabled:opacity-50; }
   .btn-primary { @apply bg-berry text-white hover:bg-berry-deep; }
   .btn-line { @apply border border-ink/25 bg-white text-ink hover:border-ink hover:bg-blush; }
   .panel { @apply bg-white border border-line rounded-2xl; }

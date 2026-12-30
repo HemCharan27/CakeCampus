@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { ShoppingBag, MapPin, LogOut, PackageCheck, ChevronDown, Info, MessageSquare, Shield, Search, Clock } from 'lucide-react';
+import { ShoppingBag, MapPin, LogOut, PackageCheck, Info, MessageSquare, Shield, Search } from 'lucide-react';
 import { ScreenType } from '../types';
 import { orderDeadline } from '../config';
 
 const NAV: [ScreenType, string][] = [['catalog', 'Menu'], ['track', 'My orders'], ['contact', 'Help']];
 
 export const Header: React.FC = () => {
-  const { currentScreen, setCurrentScreen, cart, itemsTotal, customerUser, selectedCollege, logoutCustomer, setIsAuthModalOpen, setAuthModalMode, customerOrders, searchQuery, setSearchQuery } = useApp();
+  const { currentScreen, setCurrentScreen, cart, itemsTotal, customerUser, selectedCollege, logoutCustomer, setIsAuthModalOpen, setAuthModalMode, customerOrders } = useApp();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   // Keeps the countdown to 6 PM moving
@@ -18,11 +18,6 @@ export const Header: React.FC = () => {
   }, []);
   const { pickupDay, timeLeft } = orderDeadline();
 
-  const search = (query: string) => {
-    setSearchQuery(query);
-    if (currentScreen !== 'catalog') setCurrentScreen('catalog');
-  };
-
   const menu: { icon: any; label: string; onClick: () => void }[] = [
     { icon: MapPin, label: 'Change campus', onClick: () => setCurrentScreen('college-select') },
     { icon: PackageCheck, label: `My orders (${customerOrders.length})`, onClick: () => setCurrentScreen('track') },
@@ -32,46 +27,30 @@ export const Header: React.FC = () => {
     { icon: LogOut, label: 'Sign out', onClick: logoutCustomer }
   ];
 
-  // On phones only the shopping screens show it, and only the search box stays while scrolling (-top-16 hides the first row)
+  // On phones the other screens have their own bar with a back button
   const isShopping = currentScreen === 'home' || currentScreen === 'catalog';
 
   return (
-    <header className={`${isShopping ? '' : 'hidden md:block'} sticky -top-16 md:top-0 z-40 bg-berry text-white`}>
-      <div className="max-w-7xl mx-auto px-4 sm:px-8 grid grid-cols-[1fr_auto] md:flex md:flex-wrap lg:flex-nowrap items-center gap-x-3 lg:gap-x-5 lg:h-20">
-        <button onClick={() => setCurrentScreen('home')} className="hidden md:block font-serif text-2xl lg:text-3xl">CakeCampus</button>
+    <header className={`${isShopping ? '' : 'hidden md:block'} sticky top-0 z-40 bg-white border-b border-line`}>
+      <div className="max-w-7xl mx-auto px-5 sm:px-8 h-16 md:h-20 flex items-center gap-2 md:gap-4">
+        <button onClick={() => setCurrentScreen('home')} className="font-serif text-2xl md:text-3xl min-h-11">CakeCampus</button>
+        <button onClick={() => setCurrentScreen('college-select')} className="hidden lg:block min-h-11 ml-4 text-left text-sm leading-snug">
+          <span className="block font-semibold">Pickup {pickupDay}, {timeLeft} left to order</span>
+          <span className="block text-muted">{selectedCollege?.pickupPoint || 'CakeCampus Point'}<span className="sr-only">, change campus</span></span>
+        </button>
 
-        <div className="h-16 flex items-center gap-3 min-w-0">
-          <button onClick={() => setCurrentScreen('college-select')} className="min-w-0 min-h-11 text-left md:max-w-40 lg:max-w-52">
-            <span className="block text-lg md:text-base font-bold leading-tight">Pickup {pickupDay}</span>
-            <span className="flex items-center gap-1 text-sm">
-              <span className="truncate">{selectedCollege?.pickupPoint || 'CakeCampus Point'}</span>
-              <ChevronDown className="w-4 h-4 shrink-0" /><span className="sr-only">, change campus</span>
-            </span>
-          </button>
-          <span className="ml-auto shrink-0 bg-cream text-ink rounded-lg px-2.5 py-1.5 text-sm font-bold inline-flex items-center gap-1.5">
-            <Clock className="w-4 h-4 text-berry" /><span className="sr-only">Orders close in </span>{timeLeft} left
-          </span>
-        </div>
-
-        {/* On tablets, starts a second row for the search box and page links */}
-        <span className="hidden md:block lg:hidden order-1 basis-full" />
-
-        <label className="relative block col-span-2 row-start-2 pb-3 md:order-2 md:flex-1 md:min-w-0 lg:order-none lg:pb-0">
-          <span className="sr-only">Search the menu</span>
-          <Search className="w-5 h-5 text-muted absolute left-4 top-3.5" />
-          <input type="search" placeholder="Search the menu" value={searchQuery} onChange={e => search(e.target.value)} className="field pl-12! border-transparent! focus-visible:outline-white!" />
-        </label>
-
-        <nav aria-label="Pages" className="hidden md:flex md:order-3 lg:order-none md:pb-3 lg:pb-0 items-center gap-1">
+        <nav aria-label="Pages" className="hidden md:flex items-center gap-2 ml-auto">
           {NAV.map(([screen, label]) => (
             <button key={screen} onClick={() => setCurrentScreen(screen)} aria-current={currentScreen === screen ? 'page' : undefined}
-              className={`min-h-11 px-2 font-semibold whitespace-nowrap underline-offset-8 decoration-2 hover:underline ${currentScreen === screen ? 'underline' : ''}`}>{label}</button>
+              className={`min-h-11 px-3 font-medium whitespace-nowrap hover:text-berry ${currentScreen === screen ? 'text-berry' : ''}`}>{label}</button>
           ))}
         </nav>
 
+        {currentScreen === 'home' && <button onClick={() => setCurrentScreen('catalog')} aria-label="Search the menu" className="icon-btn rounded-full! ml-auto md:ml-0"><Search className="w-5.5 h-5.5" /></button>}
+
         {customerUser ? (
-          <div className="relative col-start-2 row-start-1 md:ml-auto lg:ml-0" onMouseLeave={() => setIsMenuOpen(false)} onKeyDown={e => e.key === 'Escape' && setIsMenuOpen(false)}>
-            <button onClick={() => setIsMenuOpen(!isMenuOpen)} aria-expanded={isMenuOpen} aria-label="Your account" className="w-11 h-11 rounded-full bg-berry-deep font-bold overflow-hidden flex items-center justify-center focus-visible:outline-white!">
+          <div className={`relative ${currentScreen === 'home' ? '' : 'ml-auto'} md:ml-0`} onMouseLeave={() => setIsMenuOpen(false)} onKeyDown={e => e.key === 'Escape' && setIsMenuOpen(false)}>
+            <button onClick={() => setIsMenuOpen(!isMenuOpen)} aria-expanded={isMenuOpen} aria-label="Your account" className="w-11 h-11 rounded-full bg-cream text-berry font-bold overflow-hidden flex items-center justify-center">
               {customerUser.avatarUrl ? <img src={customerUser.avatarUrl} alt="" className="w-full h-full object-cover" /> : customerUser.name.charAt(0).toUpperCase()}
             </button>
             {isMenuOpen && (
@@ -92,11 +71,11 @@ export const Header: React.FC = () => {
             )}
           </div>
         ) : (
-          <button onClick={() => { setAuthModalMode('login'); setIsAuthModalOpen(true); }} className="col-start-2 row-start-1 min-h-11 px-3 font-semibold underline underline-offset-4">Sign in</button>
+          <button onClick={() => { setAuthModalMode('login'); setIsAuthModalOpen(true); }} className="ml-auto md:ml-0 min-h-11 px-3 font-semibold underline underline-offset-4">Sign in</button>
         )}
 
         {/* Phones use CartBar and BottomNav */}
-        <button onClick={() => setCurrentScreen('cart')} className="hidden md:inline-flex items-center gap-2 h-12 px-4 rounded-xl bg-white text-berry font-bold whitespace-nowrap hover:bg-cream focus-visible:outline-white!">
+        <button onClick={() => setCurrentScreen('cart')} className="hidden md:inline-flex items-center gap-2 h-12 px-5 rounded-full bg-berry text-white font-semibold whitespace-nowrap hover:bg-berry-deep">
           <ShoppingBag className="w-5 h-5" />{cart.length ? `₹${itemsTotal}` : 'Cart'}{cart.length > 0 && <span className="sr-only"> in your cart</span>}
         </button>
       </div>
