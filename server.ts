@@ -786,7 +786,7 @@ app.post('/api/admin/cakes', requireAdminAuth, async (req, res) => {
     const created = await createCakeInDb({
       name: nameV.value,
       description: descV.value,
-      images: imagesV.value.length ? imagesV.value : ['https://images.unsplash.com/photo-1578985545062-69928b1d9587?auto=format&fit=crop&w=800&q=80'],
+      images: imagesV.value.length ? imagesV.value : [`https://images.unsplash.com/photo-${itemType === 'biscuit' ? '1558961363-fa8fdf82db35' : '1578985545062-69928b1d9587'}?auto=format&fit=crop&w=800&q=80`],
       weights: weightsV.value,
       flavours: flavoursV.value,
       toppings: toppingsV.value,
@@ -794,7 +794,7 @@ app.post('/api/admin/cakes', requireAdminAuth, async (req, res) => {
       category: catV.value || 'Classic',
       itemType: itemType as 'cake' | 'biscuit',
       dietary: dietary as 'eggless' | 'egg',
-      isAvailable: true
+      isAvailable: req.body.isAvailable !== false
     });
     res.status(201).json({
       success: true,
