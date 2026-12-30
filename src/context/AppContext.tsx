@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { CakeItem, CartItem, OrderData, ScreenType, AdminUser, CustomerUser, CollegeItem } from '../types';
 import { onAuthStateChanged, signOut as firebaseSignOut } from 'firebase/auth';
 import { auth as firebaseAuth } from '../firebase';
-import { API_BASE, formatApiError } from '../config';
+import { API_BASE, COLLEGE, formatApiError } from '../config';
 
 interface AppContextType {
   // Navigation
@@ -65,12 +65,8 @@ interface AppContextType {
   customerOrders: OrderData[];
   fetchCustomerOrders: () => Promise<void>;
 
-  // Colleges / Campus
-  colleges: CollegeItem[];
-  isLoadingColleges: boolean;
-  selectedCollege: CollegeItem | null;
-  fetchColleges: () => Promise<void>;
-  selectCollege: (collegeNameOrObj: string | CollegeItem) => Promise<{ success: boolean; error?: string }>;
+  // The one college we serve, with its current pickup point
+  selectedCollege: CollegeItem;
 
   // Helpers
   formatPrice: (amount: number) => string;
@@ -87,9 +83,8 @@ const getUserCartStorageKey = (user?: CustomerUser | null): string => {
 const LAST_ORDER_KEY = 'cakecampus_last_order_v2';
 const ADMIN_TOKEN_KEY = 'cakecampus_admin_token_v2';
 const CUSTOMER_TOKEN_KEY = 'cakecampus_customer_token_v2';
-const COLLEGE_STORAGE_KEY = 'cakecampus_selected_college_v2';
 
-const PATH_SCREENS: ScreenType[] = ['admin', 'catalog', 'cart', 'checkout', 'success', 'track', 'about', 'contact', 'college-select', 'cake-detail'];
+const PATH_SCREENS: ScreenType[] = ['admin', 'catalog', 'cart', 'checkout', 'success', 'track', 'about', 'contact', 'cake-detail'];
 
 const getScreenFromLocation = (): ScreenType => {
   if (typeof window === 'undefined') return 'home';
@@ -115,17 +110,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [catalogSection, setCatalogSection] = useState<'cakes' | 'biscuits'>('cakes');
 
-  // College / Campus State
-  const [colleges, setColleges] = useState<CollegeItem[]>([]);
-  const [isLoadingColleges, setIsLoadingColleges] = useState(false);
-  const [selectedCollege, setSelectedCollegeState] = useState<CollegeItem | null>(() => {
-    try {
-      const saved = localStorage.getItem(COLLEGE_STORAGE_KEY);
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
+  const [selectedCollege, setSelectedCollege] = useState<CollegeItem>(COLLEGE);
 
   const setCurrentScreen = (screen: ScreenType) => {
     setCurrentScreenState(screen);
@@ -202,33 +187,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
 
-  // Sync selected college to local storage
-  useEffect(() => {
-    try {
-      if (selectedCollege) {
-        localStorage.setItem(COLLEGE_STORAGE_KEY, JSON.stringify(selectedCollege));
-      } else {
-        localStorage.removeItem(COLLEGE_STORAGE_KEY);
-      }
-    } catch (e) {
-      console.warn('Failed to save selected college to localStorage', e);
-    }
-  }, [selectedCollege]);
-
-  // Sync selected college when customerUser profile has a college
-  useEffect(() => {
-    if (customerUser?.college) {
-      // Find matching college or set fallback item
-      setSelectedCollegeState((prev: CollegeItem | null) => {
-        // Prefer the live record: a cached or placeholder one can carry the wrong pickup point
-        const matched = colleges.find((c: CollegeItem) => c.name.toLowerCase() === customerUser.college?.toLowerCase());
-        if (matched) return matched;
-        if (prev?.name === customerUser.college) return prev;
-        return { id: 'col-user', name: customerUser.college!, code: customerUser.college!, pickupPoint: 'CakeCampus Point', isActive: true };
-      });
-    }
-  }, [customerUser?.college, colleges]);
-
   // Sync user-scoped cart to local storage
   useEffect(() => {
     try {
@@ -296,69 +254,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  // Fetch colleges list from API
-  const fetchColleges = async () => {
-    setIsLoadingColleges(true);
+  const fetchCollege = async () => {
     try {
       const res = await fetch(`${API_BASE}/api/colleges`);
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success && Array.isArray(data.colleges)) {
-          setColleges(data.colleges);
-        }
-      }
+      const data = await res.json();
+      const saved = data.colleges?.find((c: CollegeItem) => c.code === COLLEGE.code);
+      if (saved) setSelectedCollege({ ...COLLEGE, pickupPoint: saved.pickupPoint });
     } catch (err) {
-      console.warn('Failed to fetch colleges from API:', err);
-    } finally {
-      setIsLoadingColleges(false);
+      console.warn('Failed to fetch the pickup point from API:', err);
     }
-  };
-
-  const selectCollege = async (collegeNameOrObj: string | CollegeItem): Promise<{ success: boolean; error?: string }> => {
-    let collegeObj: CollegeItem;
-    if (typeof collegeNameOrObj === 'string') {
-      const found = colleges.find((c: CollegeItem) => c.name.toLowerCase() === collegeNameOrObj.toLowerCase());
-      collegeObj = found || {
-        id: `col-${Date.now()}`,
-        name: collegeNameOrObj.trim(),
-        code: collegeNameOrObj.trim(),
-        pickupPoint: 'CakeCampus Point',
-        isActive: true
-      };
-    } else {
-      collegeObj = collegeNameOrObj;
-    }
-
-    setSelectedCollegeState(collegeObj);
-
-    // If customer is logged in, sync to backend profile
-    if (customerToken) {
-      try {
-        const res = await fetch(`${API_BASE}/api/auth/select-college`, {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${customerToken}`
-          },
-          body: JSON.stringify({ college: collegeObj.name })
-        });
-        const data = await res.json();
-        if (res.ok && data.success) {
-          setCustomerUser(data.user);
-          return { success: true };
-        }
-      } catch (err: any) {
-        console.warn('Failed to sync selected college to profile:', err);
-      }
-    }
-
-    return { success: true };
   };
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     fetchCakes();
-    fetchColleges();
+    fetchCollege();
   }, []);
 
   // Check admin session on load
@@ -784,11 +694,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateCustomerProfile,
         customerOrders,
         fetchCustomerOrders,
-        colleges,
-        isLoadingColleges,
         selectedCollege,
-        fetchColleges,
-        selectCollege,
         formatPrice,
       }}
     >

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { ShoppingBag, MapPin, LogOut, PackageCheck, Info, MessageSquare, Shield, Search } from 'lucide-react';
+import { ShoppingBag, LogOut, PackageCheck, Info, MessageSquare, Shield, Search } from 'lucide-react';
 import { ScreenType } from '../types';
 import { orderDeadline } from '../config';
 
@@ -19,7 +19,6 @@ export const Header: React.FC = () => {
   const { pickupDay, timeLeft } = orderDeadline();
 
   const menu: { icon: any; label: string; onClick: () => void }[] = [
-    { icon: MapPin, label: 'Change campus', onClick: () => setCurrentScreen('college-select') },
     { icon: PackageCheck, label: `My orders (${customerOrders.length})`, onClick: () => setCurrentScreen('track') },
     { icon: Info, label: 'About', onClick: () => setCurrentScreen('about') },
     { icon: MessageSquare, label: 'Help and contact', onClick: () => setCurrentScreen('contact') },
@@ -34,10 +33,10 @@ export const Header: React.FC = () => {
     <header className={`${isShopping ? '' : 'hidden md:block'} sticky top-0 z-40 bg-white border-b border-line`}>
       <div className="max-w-7xl mx-auto px-5 sm:px-8 h-16 md:h-20 flex items-center gap-2 md:gap-4">
         <button onClick={() => setCurrentScreen('home')} className="font-serif text-2xl md:text-3xl min-h-11">CakeCampus</button>
-        <button onClick={() => setCurrentScreen('college-select')} className="hidden lg:block min-h-11 ml-4 text-left text-sm leading-snug">
+        <p className="hidden lg:block ml-4 text-sm leading-snug">
           <span className="block font-semibold">Pickup {pickupDay}, {timeLeft} left to order</span>
-          <span className="block text-muted">{selectedCollege?.pickupPoint || 'CakeCampus Point'}<span className="sr-only">, change campus</span></span>
-        </button>
+          <span className="block text-muted">{selectedCollege.pickupPoint}, {selectedCollege.code}</span>
+        </p>
 
         <nav aria-label="Pages" className="hidden md:flex items-center gap-2 ml-auto">
           {NAV.map(([screen, label]) => (
@@ -59,7 +58,7 @@ export const Header: React.FC = () => {
                   <div className="px-3 py-2.5 mb-1 border-b border-line">
                     <p className="font-semibold truncate">{customerUser.name}</p>
                     <p className="text-sm text-muted truncate">{customerUser.email}</p>
-                    {selectedCollege && <p className="text-sm text-muted truncate">{selectedCollege.name}</p>}
+                    <p className="text-sm text-muted truncate">{selectedCollege.code}</p>
                   </div>
                   {menu.map(({ icon: Icon, label, onClick }) => (
                     <button key={label} onClick={() => { onClick(); setIsMenuOpen(false); }} className="w-full min-h-11 px-3 rounded-xl text-left hover:bg-blush flex items-center gap-3">

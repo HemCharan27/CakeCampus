@@ -57,8 +57,8 @@ export const CartScreen: React.FC = () => {
           <section className="flex gap-3 border-b border-berry/15 pb-5">
             <MapPin className="w-5 h-5 text-berry shrink-0 mt-0.5" />
             <div className="flex-1 min-w-0">
-              <h2 className="font-semibold">Collect at {selectedCollege?.pickupPoint || 'CakeCampus Point'}</h2>
-              <p className="text-sm text-muted">{selectedCollege?.name}. {orderDeadline().text}.</p>
+              <h2 className="font-semibold">Collect at {selectedCollege.pickupPoint}</h2>
+              <p className="text-sm text-muted">{selectedCollege.code}. {orderDeadline().text}.</p>
             </div>
           </section>
 

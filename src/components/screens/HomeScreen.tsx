@@ -9,7 +9,7 @@ import { STATUS_LABELS } from './OrderTrackScreen';
 
 export const HomeScreen: React.FC = () => {
   const { setCurrentScreen, cakes: allCakes, selectedCollege, customerOrders, setTrackingOrderId, setCatalogSection, setSelectedCategory, setSearchQuery } = useApp();
-  const pickupPoint = selectedCollege?.pickupPoint || 'CakeCampus Point';
+  const pickupPoint = `${selectedCollege.pickupPoint}, ${selectedCollege.code}`;
   const menu = allCakes.filter(c => c.isAvailable !== false);
   const cakes = menu.filter(c => c.itemType !== 'biscuit');
   const biscuits = menu.filter(c => c.itemType === 'biscuit');

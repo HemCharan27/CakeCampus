@@ -215,7 +215,7 @@ export const CakeDetailScreen: React.FC = () => {
 
           <dl className="grid sm:grid-cols-[auto_1fr] gap-x-6 sm:gap-y-2 text-muted border-t border-line pt-5">
             {([
-              ['Collect from', `${selectedCollege?.pickupPoint || 'CakeCampus Point'}, ${SUPPORT.pickupHours}`],
+              ['Collect from', `${selectedCollege.pickupPoint}, ${SUPPORT.pickupHours}`],
               ['Order by', '6 PM the day before pickup'],
               ...(isCake ? [['Name on cake', 'Add up to 45 characters at checkout']] : []),
               ['Allergies', <>Ask us about ingredients before you order: <a className="text-berry font-semibold underline underline-offset-4" href={`tel:${SUPPORT.phone.replace(/\s/g, '')}`}>{SUPPORT.phone}</a></>],

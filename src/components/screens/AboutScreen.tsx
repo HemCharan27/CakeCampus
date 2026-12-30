@@ -5,7 +5,7 @@ import { PageHead } from '../common/PageHead';
 import { CakeSlice, Clock, MapPin } from 'lucide-react';
 
 export const AboutScreen: React.FC = () => {
-  const { setCurrentScreen, selectedCollege, cakes, colleges } = useApp();
+  const { setCurrentScreen, selectedCollege, cakes } = useApp();
   const menu = cakes.filter(c => c.isAvailable !== false);
   const eggless = menu.filter(c => c.dietary !== 'egg').length;
 
@@ -23,7 +23,7 @@ export const AboutScreen: React.FC = () => {
             {([
               [Clock, 'Made to order', 'Every order is prepared for its pickup date. That’s why we ask you to order by 6 PM the day before.'],
               [CakeSlice, 'Yours to change', 'Choose the size, flavour, toppings and candles, then add a name or message to the cake.'],
-              [MapPin, 'Easy to collect', `Come to ${selectedCollege?.pickupPoint || 'CakeCampus Point'} between ${SUPPORT.pickupHours} with your order ID.`]
+              [MapPin, 'Easy to collect', `Come to ${selectedCollege.pickupPoint} between ${SUPPORT.pickupHours} with your order ID.`]
             ] as const).map(([Icon, title, text]) => (
               <li key={title} className="py-4 flex gap-3.5">
                 <Icon className="w-6 h-6 text-berry shrink-0" />
@@ -31,7 +31,7 @@ export const AboutScreen: React.FC = () => {
               </li>
             ))}
           </ul>
-          {menu.length > 0 && <p>The menu has <strong>{menu.length} items</strong>, and <strong>{eggless}</strong> of them are eggless. We deliver to <strong>{colleges.length} campuses</strong>.</p>}
+          {menu.length > 0 && <p>The menu has <strong>{menu.length} items</strong>, and <strong>{eggless}</strong> of them are eggless. We deliver to <strong>{selectedCollege.name} ({selectedCollege.code})</strong>.</p>}
           <button onClick={() => setCurrentScreen('catalog')} className="btn-primary w-full md:w-auto">See the menu</button>
         </div>
       </div>

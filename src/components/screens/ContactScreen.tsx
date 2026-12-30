@@ -6,7 +6,7 @@ import { PageHead } from '../common/PageHead';
 
 export const ContactScreen: React.FC = () => {
   const { selectedCollege, setCurrentScreen } = useApp();
-  const pickupPoint = selectedCollege?.pickupPoint || 'CakeCampus Point';
+  const pickupPoint = selectedCollege.pickupPoint;
 
   const faqs = [
     ['When do I need to order?', 'By 6 PM the day before you want to collect it. After 6 PM, the earliest pickup date moves one day later.'],
@@ -33,7 +33,7 @@ export const ContactScreen: React.FC = () => {
         <div className="grid gap-3">
           <a href={`tel:${SUPPORT.phone.replace(/\s/g, '')}`} className={`${card} hover:bg-cream`}>{contact(Phone, `Call ${SUPPORT.phone}`, SUPPORT.pickupHours)}</a>
           <a href={`mailto:${SUPPORT.email}`} className={`${card} hover:bg-cream`}>{contact(Mail, SUPPORT.email, 'For questions and larger orders')}</a>
-          <p className={card}>{contact(MapPin, pickupPoint, selectedCollege?.name)}</p>
+          <p className={card}>{contact(MapPin, pickupPoint, selectedCollege.name)}</p>
         </div>
 
         <section>

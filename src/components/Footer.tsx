@@ -23,7 +23,7 @@ export const Footer: React.FC = () => {
         </nav>
         <div>
           <p className="font-semibold text-ink mb-1">Collect from</p>
-          <p>{selectedCollege?.pickupPoint || 'CakeCampus Point'}<br />{selectedCollege?.name}<br />{SUPPORT.pickupHours}, daily</p>
+          <p>{selectedCollege.pickupPoint}<br />{selectedCollege.name}<br />{SUPPORT.pickupHours}, daily</p>
         </div>
         <div className="flex flex-col items-start">
           <p className="font-semibold text-ink">Get help</p>

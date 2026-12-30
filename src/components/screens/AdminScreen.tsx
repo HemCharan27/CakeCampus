@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
-import { ArrowUp, Building2, Cake, ClipboardList, ExternalLink, Eye, EyeOff, ImagePlus, Loader2, LogOut, Lock, Mail, MoreVertical, Plus, QrCode, RefreshCw, Search, Store, Trash2, Upload, X } from 'lucide-react';
+import { ArrowUp, Cake, ClipboardList, ExternalLink, Eye, EyeOff, ImagePlus, Loader2, LogOut, Lock, Mail, MoreVertical, Plus, QrCode, RefreshCw, Search, Store, Trash2, Upload, X } from 'lucide-react';
 import { CanonicalOrderStatus, OrderData, CakeItem } from '../../types';
 import { API_BASE } from '../../config';
 import { DietaryBadge } from '../common/DietaryBadge';
@@ -77,12 +77,10 @@ export const AdminScreen: React.FC = () => {
     logoutAdmin, 
     cakes, 
     fetchCakes, 
-    colleges, 
-    fetchColleges, 
     setCurrentScreen 
   } = useApp();
 
-  const [activeTab, setActiveTab] = useState<'orders' | 'cakes' | 'colleges' | 'payments'>('orders');
+  const [activeTab, setActiveTab] = useState<'orders' | 'cakes' | 'payments'>('orders');
 
   // Payments & QR configuration states
   const [campusUpiId, setCampusUpiId] = useState('cakecampus@okhdfcbank');
@@ -96,14 +94,6 @@ export const AdminScreen: React.FC = () => {
   // Email dispatch states
   const [sendingEmailOrderId, setSendingEmailOrderId] = useState<string | null>(null);
   const [sentEmailOrdersMap, setSentEmailOrdersMap] = useState<Record<string, boolean>>({});
-
-  // College management states
-  const [newCollegeName, setNewCollegeName] = useState('');
-  const [newCollegeCode, setNewCollegeCode] = useState('');
-  const [newCollegeLocation, setNewCollegeLocation] = useState('');
-  const [newCollegePickupPoint, setNewCollegePickupPoint] = useState('');
-  const [isAddingCollege, setIsAddingCollege] = useState(false);
-  const [collegeSearch, setCollegeSearch] = useState('');
 
   // Login form states
   const [emailInput, setEmailInput] = useState('');
@@ -470,65 +460,6 @@ export const AdminScreen: React.FC = () => {
     }
   };
 
-  const handleAddCollege = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!adminToken || !newCollegeName.trim()) return;
-    setIsAddingCollege(true);
-    try {
-      const res = await fetch(`${API_BASE}/api/admin/colleges`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${adminToken}`
-        },
-        body: JSON.stringify({
-          name: newCollegeName.trim(),
-          code: (newCollegeCode.trim() || newCollegeName.trim()).toUpperCase(),
-          location: newCollegeLocation.trim(),
-          pickupPoint: newCollegePickupPoint.trim() || 'CakeCampus Point'
-        })
-      });
-      if (res.ok) {
-        setStatusNotification(`Campus "${newCollegeName}" added successfully!`);
-        setTimeout(() => setStatusNotification(null), 3000);
-        setNewCollegeName('');
-        setNewCollegeCode('');
-        setNewCollegeLocation('');
-        setNewCollegePickupPoint('');
-        fetchColleges();
-      } else {
-        const err = await res.json().catch(() => ({}));
-        alert(err.error || 'Failed to add college.');
-      }
-    } catch (err) {
-      console.error('Add college error:', err);
-    } finally {
-      setIsAddingCollege(false);
-    }
-  };
-
-  const handleDeleteCollege = async (id: string, name: string) => {
-    if (!adminToken) return;
-    if (!window.confirm(`Are you sure you want to delete campus "${name}" from the system?`)) return;
-    try {
-      const res = await fetch(`${API_BASE}/api/admin/colleges/${id}`, {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${adminToken}`
-        }
-      });
-      if (res.ok) {
-        setStatusNotification(`College "${name}" deleted.`);
-        setTimeout(() => setStatusNotification(null), 3000);
-        fetchColleges();
-      } else {
-        alert('Failed to delete college.');
-      }
-    } catch (err) {
-      console.error('Delete college error:', err);
-    }
-  };
-
   const handleDeleteSelectedOrders = async () => {
     if (!adminToken || selectedOrderIds.length === 0) return;
     
@@ -699,7 +630,6 @@ export const AdminScreen: React.FC = () => {
   const tabs = [
     { key: 'orders', label: 'Orders', icon: ClipboardList },
     { key: 'cakes', label: 'Menu', icon: Cake },
-    { key: 'colleges', label: 'Campuses', icon: Building2 },
     { key: 'payments', label: 'Payments', icon: QrCode }
   ] as const;
   const actions = [
@@ -819,7 +749,7 @@ export const AdminScreen: React.FC = () => {
       {/* Phones: a bar at the top and tabs at the bottom. Computers: everything in the sidebar. */}
       <header className="sticky top-0 z-30 lg:h-dvh bg-white lg:bg-blush flex lg:flex-col items-center lg:items-stretch px-4 lg:p-4 h-14 lg:gap-6">
         <p className="flex-1 lg:flex-none lg:px-3 lg:pt-2"><span className="font-serif text-xl lg:text-2xl">CakeCampus</span> <span className="lg:block lg:text-sm text-muted">admin</span></p>
-        <nav aria-label="Admin" className="fixed lg:static bottom-0 inset-x-0 grid grid-cols-4 lg:grid-cols-1 lg:gap-1 bg-white border-t border-line lg:border-0 lg:bg-transparent pb-[env(safe-area-inset-bottom)] lg:pb-0">
+        <nav aria-label="Admin" className="fixed lg:static bottom-0 inset-x-0 grid grid-cols-3 lg:grid-cols-1 lg:gap-1 bg-white border-t border-line lg:border-0 lg:bg-transparent pb-[env(safe-area-inset-bottom)] lg:pb-0">
           {tabs.map(({ key, label, icon: Icon }) => (
             <button key={key} onClick={() => { setActiveTab(key); window.scrollTo(0, 0); }} aria-current={activeTab === key ? 'page' : undefined}
               className={`h-16 lg:h-12 lg:px-3 flex flex-col lg:flex-row items-center justify-center lg:justify-start gap-1 lg:gap-3 text-xs lg:text-base font-semibold lg:rounded-full lg:px-4! focus-visible:-outline-offset-2! ${activeTab === key ? 'text-berry lg:bg-cream' : 'text-muted hover:text-ink'}`}>
@@ -1054,43 +984,6 @@ export const AdminScreen: React.FC = () => {
               </dialog>
             )}
           </>
-        ) : activeTab === 'colleges' ? (
-          <div className="grid lg:grid-cols-[20rem_1fr] gap-4 items-start">
-            <form onSubmit={handleAddCollege} className="panel p-4 space-y-4">
-              <h2 className="font-serif text-2xl">Add a campus</h2>
-              {([
-                ['College name', newCollegeName, setNewCollegeName, 150, 'IIT Bombay'],
-                ['Short code, no spaces', newCollegeCode, setNewCollegeCode, 20, 'IITB'],
-                ['City or area (optional)', newCollegeLocation, setNewCollegeLocation, 100, 'Powai, Mumbai'],
-                ['Pickup point (optional)', newCollegePickupPoint, setNewCollegePickupPoint, 150, 'SAC Ground Floor Counter']
-              ] as const).map(([label, value, set, max, example], i) => (
-                <label key={label} className="block"><span className="label">{label}</span>
-                  <input type="text" placeholder={example} value={value} onChange={(e) => set(e.target.value)} required={i < 2} pattern={i === 1 ? '[A-Za-z0-9_\\-]+' : undefined} maxLength={max} className="field" />
-                </label>
-              ))}
-              <button type="submit" disabled={isAddingCollege || !newCollegeName.trim()} className="btn-primary w-full">{isAddingCollege && <Loader2 className="w-4 h-4 animate-spin" />}Add campus</button>
-            </form>
-
-            <div className="space-y-3 min-w-0">
-              <div className="flex">{searchBox('Search campuses', collegeSearch, setCollegeSearch)}</div>
-              <ul className="panel divide-y divide-line">
-                {colleges
-                  .filter(c => [c.name, c.code, c.location, c.pickupPoint].some(t => t?.toLowerCase().includes(collegeSearch.trim().toLowerCase())))
-                  .map(college => {
-                    const id = college.id || college._id || college.name;
-                    return (
-                      <li key={id} className="p-4 flex items-center gap-3">
-                        <div className="flex-1 min-w-0">
-                          <h3 className="font-semibold">{college.name} <span className="font-normal text-muted">({college.code})</span></h3>
-                          <p className="text-sm text-muted">{[college.pickupPoint, college.location].filter(Boolean).join(', ')}</p>
-                        </div>
-                        <button onClick={() => handleDeleteCollege(id, college.name)} aria-label={`Delete ${college.name}`} className="icon-btn text-muted hover:text-berry"><Trash2 className="w-5 h-5" /></button>
-                      </li>
-                    );
-                  })}
-              </ul>
-            </div>
-          </div>
         ) : (
           <div className="grid lg:grid-cols-2 gap-4 items-start">
             <section className="panel p-4 sm:p-5">
