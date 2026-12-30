@@ -127,7 +127,7 @@ export interface OrderData {
   totalAmount: number;
   status: CanonicalOrderStatus;
   payment: {
-    method: 'UPI_QR';
+    method: 'UPI_QR' | 'RAZORPAY';
     upiId: string;
     payeeName: string;
     upiNote: string;

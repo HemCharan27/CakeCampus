@@ -122,6 +122,8 @@ const OrderSchema = new Schema({
     upiNote: { type: String },
     utr: { type: String, sparse: true },
     screenshotUrl: { type: String },
+    razorpayOrderId: { type: String },
+    razorpayPaymentId: { type: String },
     submittedAt: { type: Date },
     verifiedAt: { type: Date },
     verifiedByAdminId: { type: String },
@@ -695,7 +697,9 @@ export const findOrderByOrderId = async (orderId: string): Promise<OrderDocument
       const found = await OrderModel.findOne({ orderId }).lean();
       return found ? { ...found, _id: String(found._id), id: String(found._id) } as OrderDocument : null;
     } catch (e) {
+      // "Not found" would be wrong here: a paid order must be retried, not dropped
       console.warn('Mongo find order error:', e);
+      throw new Error('Could not look up the order. Please try again.');
     }
   }
   await ensureLocalSeed();
@@ -777,29 +781,22 @@ export const deleteOrdersInDb = async (orderIds: string[]): Promise<boolean> => 
 export const updateOrderStatusInDb = async (
   orderId: string, 
   status: OrderStatus | undefined, // undefined keeps the current status
-  paymentUpdates?: { 
-    utr?: string; screenshotUrl?: string; submittedAt?: string | Date;
-    verifiedAt?: string | Date; verifiedByAdminId?: string; rejectionReason?: string;
-    verificationStatus?: 'PENDING' | 'SUBMITTED' | 'VERIFIED' | 'REJECTED';
-  },
-  notionUpdates?: { pageId?: string; pageUrl?: string }
+  paymentUpdates?: Partial<OrderDocument['payment']>,
+  notionUpdates?: { pageId?: string; pageUrl?: string },
+  onlyFrom?: OrderStatus[] // change nothing and return null unless the order has one of these statuses
 ): Promise<OrderDocument | null> => {
   if (isMongoConnected) {
     try {
       const updatePayload: any = { updatedAt: new Date() };
       if (status) updatePayload.status = status;
-      if (paymentUpdates?.utr) updatePayload['payment.utr'] = paymentUpdates.utr;
-      if (paymentUpdates?.screenshotUrl) updatePayload['payment.screenshotUrl'] = paymentUpdates.screenshotUrl;
-      if (paymentUpdates?.submittedAt) updatePayload['payment.submittedAt'] = paymentUpdates.submittedAt;
-      if (paymentUpdates?.verifiedAt) updatePayload['payment.verifiedAt'] = paymentUpdates.verifiedAt;
-      if (paymentUpdates?.verifiedByAdminId) updatePayload['payment.verifiedByAdminId'] = paymentUpdates.verifiedByAdminId;
-      if (paymentUpdates?.rejectionReason !== undefined) updatePayload['payment.rejectionReason'] = paymentUpdates.rejectionReason;
-      if (paymentUpdates?.verificationStatus) updatePayload['payment.verificationStatus'] = paymentUpdates.verificationStatus;
+      for (const [key, value] of Object.entries(paymentUpdates || {})) {
+        if (value !== undefined) updatePayload[`payment.${key}`] = value;
+      }
       if (notionUpdates?.pageId) updatePayload['notion.pageId'] = notionUpdates.pageId;
       if (notionUpdates?.pageUrl) updatePayload['notion.pageUrl'] = notionUpdates.pageUrl;
 
       const updated = await OrderModel.findOneAndUpdate(
-        { orderId },
+        onlyFrom ? { orderId, status: { $in: onlyFrom } } : { orderId },
         { $set: updatePayload },
         { new: true }
       ).lean();
@@ -814,18 +811,11 @@ export const updateOrderStatusInDb = async (
   try {
     const orders: OrderDocument[] = JSON.parse(fs.readFileSync(ordersFile, 'utf8'));
     const idx = orders.findIndex(o => o.orderId.toLowerCase() === orderId.toLowerCase());
-    if (idx !== -1) {
+    if (idx !== -1 && (!onlyFrom || onlyFrom.includes(orders[idx].status))) {
       if (status) orders[idx].status = status;
       orders[idx].updatedAt = new Date().toISOString();
-      if (paymentUpdates) {
-        const p = orders[idx].payment;
-        if (paymentUpdates.utr) p.utr = paymentUpdates.utr;
-        if (paymentUpdates.screenshotUrl) p.screenshotUrl = paymentUpdates.screenshotUrl;
-        if (paymentUpdates.submittedAt) p.submittedAt = paymentUpdates.submittedAt;
-        if (paymentUpdates.verifiedAt) p.verifiedAt = paymentUpdates.verifiedAt;
-        if (paymentUpdates.verifiedByAdminId) p.verifiedByAdminId = paymentUpdates.verifiedByAdminId;
-        if (paymentUpdates.rejectionReason !== undefined) p.rejectionReason = paymentUpdates.rejectionReason;
-        if (paymentUpdates.verificationStatus) p.verificationStatus = paymentUpdates.verificationStatus;
+      for (const [key, value] of Object.entries(paymentUpdates || {})) {
+        if (value !== undefined) (orders[idx].payment as any)[key] = value;
       }
       if (notionUpdates?.pageId) {
         orders[idx].notion = { ...orders[idx].notion, pageId: notionUpdates.pageId, pageUrl: notionUpdates.pageUrl };

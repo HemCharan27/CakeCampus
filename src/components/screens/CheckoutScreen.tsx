@@ -19,9 +19,22 @@ import {
   Image as ImageIcon,
   X
 } from 'lucide-react';
-import { orderDeadline, API_BASE } from '../../config';
+import { orderDeadline, API_BASE, formatApiError } from '../../config';
 
 const IST_ZONE = 'Asia/Kolkata';
+
+// Loaded only when someone pays
+const loadRazorpay = () => new Promise<void>((resolve, reject) => {
+  if ((window as any).Razorpay) return resolve();
+  const script = document.createElement('script');
+  script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+  script.onload = () => resolve();
+  script.onerror = () => {
+    script.remove();
+    reject(new Error('The payment page could not load. Check your connection and try again.'));
+  };
+  document.body.append(script);
+});
 
 export const CheckoutScreen: React.FC = () => {
   const { 
@@ -313,7 +326,70 @@ export const CheckoutScreen: React.FC = () => {
     }
   };
 
+  // Asks the server, which asks Razorpay; the browser's word is never enough to confirm an order
+  const isPaid = async (tries: number): Promise<boolean> => {
+    for (let i = 0; i < tries; i++) {
+      if (i) await new Promise(r => setTimeout(r, 2000));
+      const data = await fetch(`${API_BASE}/api/orders/${finalOrderId}/check-payment`, { method: 'POST' })
+        .then(res => res.json()).catch(() => null);
+      if (data?.paid) return true;
+    }
+    return false;
+  };
+
+  const showSuccess = (paid: boolean) => {
+    setLastCreatedOrder({ ...createdOrder.order, status: paid ? 'PAID_VERIFIED' : 'PAYMENT_SUBMITTED' });
+    if (!isResuming) clearCart(); // when resuming, the cart holds something else
+    setCurrentScreen('success');
+  };
+
+  const handlePayOnline = async () => {
+    setErrorMessage(null);
+    setIsLoading(true);
+    try {
+      // Fetched on every click, so an order that is already paid or past its cutoff is stopped here
+      const res = await fetch(`${API_BASE}/api/orders/${finalOrderId}/payment`);
+      const data = await res.json();
+      if (!res.ok || !data.razorpay) {
+        if (await isPaid(1)) return showSuccess(true);
+        throw new Error(data.error || 'Could not open payment. Please try again.');
+      }
+      await loadRazorpay();
+
+      const { name, email, phone } = createdOrder.order.customer;
+      let finished = false;
+      new (window as any).Razorpay({
+        key: data.razorpay.keyId,
+        order_id: data.razorpay.orderId,
+        name: 'CakeCampus',
+        description: `Order ${finalOrderId}`,
+        prefill: { name, email, contact: `+91${phone}` },
+        theme: { color: '#b01e33' },
+        timeout: 900, // seconds
+        // The customer has paid here. If confirmation is slow, the webhook finishes the job.
+        handler: async () => {
+          finished = true;
+          showSuccess(await isPaid(8));
+        },
+        modal: {
+          // Closing the window doesn't mean they didn't pay: a UPI app may have finished it
+          ondismiss: async () => {
+            if (finished) return;
+            if (await isPaid(1)) return showSuccess(true);
+            setErrorMessage('Payment was not completed. If money has left your account, wait a minute and check My orders before paying again.');
+            setIsLoading(false);
+          }
+        }
+      }).open();
+    } catch (err: any) {
+      setErrorMessage(formatApiError(err));
+      setIsLoading(false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
   // Payment data for step 2
+  const payOnline = Boolean(createdOrder?.razorpay);
   const finalOrderId = createdOrder?.orderId || createdOrder?.order?.orderId || '';
   const finalUpiId = createdOrder?.upiId || serverConfig?.campusUpiId || 'cakecampus@okhdfcbank';
   const finalPayeeName = createdOrder?.payeeName || 'CakeCampus';
@@ -341,6 +417,8 @@ export const CheckoutScreen: React.FC = () => {
         <p className="text-sm text-muted">
           {step === 'details' 
             ? 'Enter student details and choose scheduled pickup date'
+            : payOnline
+            ? 'Pay with any UPI app and your order is confirmed automatically'
             : 'Scan QR to pay and submit transaction details for verification'
           }
         </p>
@@ -471,6 +549,9 @@ export const CheckoutScreen: React.FC = () => {
                     onInput={(e: React.FormEvent<HTMLInputElement>) => { e.currentTarget.value = e.currentTarget.value.replace(/\D/g, '') }}
                     className="field"
                   />
+                  {serverConfig?.whatsapp && (
+                    <p className="text-sm text-muted">We’ll send your order confirmation to this number on WhatsApp.</p>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">
@@ -592,7 +673,24 @@ export const CheckoutScreen: React.FC = () => {
         </form>
       )}
 
-      {step === 'payment' && (
+      {step === 'payment' && payOnline && (
+        <div className="max-w-2xl mx-auto bg-white p-6 rounded-2xl border-2 border-berry/30 space-y-6 text-center">
+          <p className="text-base text-muted font-medium">Order ID: <span className="font-bold text-ink">{finalOrderId}</span></p>
+          <div className="space-y-1">
+            <p className="text-base font-bold text-muted">Amount to Pay</p>
+            <p className="text-3xl font-semibold text-berry font-serif">₹{finalTotalAmount}</p>
+          </div>
+          <button type="button" onClick={handlePayOnline} disabled={isLoading} className="btn-primary w-full min-h-14!">
+            {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
+            <span>{isLoading ? 'Waiting for payment...' : `Pay ₹${finalTotalAmount}`}</span>
+          </button>
+          <p className="text-sm text-muted">
+            Use GPay, PhonePe, Paytm or any UPI app. Payments are handled by Razorpay, and you don’t need to send a screenshot.
+          </p>
+        </div>
+      )}
+
+      {step === 'payment' && !payOnline && (
         <form onSubmit={handlePaymentSubmit} className="max-w-2xl mx-auto space-y-6">
           {createdOrder?.status === 'PAYMENT_REJECTED' && (
             <div className="bg-amber-50 p-3.5 rounded-xl border border-amber-300 text-sm text-amber-950 leading-relaxed">

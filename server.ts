@@ -42,6 +42,9 @@ import { paymentClosedReason, checkPickupCutoff, validateAndCalculateOrder } fro
 import { createNotionOrderRow, updateNotionOrderStatus } from './src/server/notionService.js';
 import { appendToGoogleSheet } from './src/server/googleSheetsService.js';
 import { sendPaymentConfirmationEmails } from './src/server/emailService.js';
+import { sendOrderConfirmedWhatsApp } from './src/server/whatsappService.js';
+import { razorpay, razorpayCheckout, confirmRazorpayOrder } from './src/server/razorpay.js';
+import Razorpay from 'razorpay';
 import { verifyFirebaseIdToken } from './src/server/firebaseAuth.js';
 import { OrderDocument, OrderStatus, AdminDocument, CakeDocument, CustomerUserDocument } from './src/server/types.js';
 import {
@@ -64,6 +67,7 @@ declare global {
     interface Request {
       admin?: AdminDocument;
       customer?: CustomerUserDocument;
+      rawBody?: Buffer; // Razorpay signs the exact bytes it sent
     }
   }
 }
@@ -82,7 +86,7 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Admin-Password']
 }));
 
-app.use(express.json({ limit: '50mb' }));
+app.use(express.json({ limit: '50mb', verify: (req, _res, body) => { (req as express.Request).rawBody = body; } }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 app.use(cookieParser());
 
@@ -240,6 +244,7 @@ app.get('/api/config', async (_req, res) => {
     pickupPoint: 'CakeCampus Point',
     cutoffHourIST: 18,
     deliveryCharge,
+    whatsapp: Boolean(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID),
     maxLineItems: 3
   });
 });
@@ -781,7 +786,7 @@ app.post('/api/admin/cakes', requireAdminAuth, async (req, res) => {
     const created = await createCakeInDb({
       name: nameV.value,
       description: descV.value,
-      images: imagesV.value.length ? imagesV.value : ['https://images.unsplash.com/photo-1578985545062-69928b1d9587?auto=format&fit=crop&w=800&q=80'],
+      images: imagesV.value.length ? imagesV.value : [`https://images.unsplash.com/photo-${itemType === 'biscuit' ? '1558961363-fa8fdf82db35' : '1578985545062-69928b1d9587'}?auto=format&fit=crop&w=800&q=80`],
       weights: weightsV.value,
       flavours: flavoursV.value,
       toppings: toppingsV.value,
@@ -789,7 +794,7 @@ app.post('/api/admin/cakes', requireAdminAuth, async (req, res) => {
       category: catV.value || 'Classic',
       itemType: itemType as 'cake' | 'biscuit',
       dietary: dietary as 'eggless' | 'egg',
-      isAvailable: true
+      isAvailable: req.body.isAvailable !== false
     });
     res.status(201).json({
       success: true,
@@ -858,7 +863,72 @@ app.delete('/api/admin/cakes/:id', requireAdminAuth, async (req, res) => {
 
 // --- ORDER & PAYMENT ROUTES ---
 
-// 3. POST /api/orders - Create Order (UPI QR Manual Payment)
+// Copies a paid (or submitted) order to Google Sheets and Notion
+const mirrorOrder = async (order: OrderDocument) => {
+  await appendToGoogleSheet(order);
+
+  if (order.notion?.pageId) {
+    await updateNotionOrderStatus(order.notion.pageId, order.status, { utr: order.payment.utr })
+      .catch(err => console.error('Notion UTR update error:', err));
+  } else {
+    await createNotionOrderRow(order).then(notionRes => {
+      if (notionRes.pageId) {
+        return updateOrderStatusInDb(order.orderId, undefined, undefined, {
+          pageId: notionRes.pageId,
+          pageUrl: notionRes.pageUrl
+        }).catch(err => console.error('Error saving Notion pageId to order:', err));
+      }
+    }).catch(err => console.error('Notion async mirror error on payment submit:', err));
+  }
+};
+
+// Confirms the order if Razorpay has the money, then tells everyone. Safe to call repeatedly.
+// Awaited because Vercel may freeze the function once the response is sent.
+const settleRazorpayOrder = async (razorpayOrderId: string) => {
+  const order = await confirmRazorpayOrder(razorpayOrderId);
+  if (!order) return;
+  await Promise.all([
+    sendOrderConfirmedWhatsApp(order),
+    sendPaymentConfirmationEmails(order).catch(err => console.error('Email dispatch error on payment:', err)),
+    mirrorOrder(order)
+  ]);
+};
+
+// Razorpay calls this when an order is paid, even if the customer has closed the page
+app.post('/api/razorpay/webhook', async (req, res) => {
+  const signature = req.get('X-Razorpay-Signature');
+  const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
+  if (!secret) console.error('RAZORPAY_WEBHOOK_SECRET is not set, so Razorpay webhooks are refused.');
+  if (!secret || !signature || !req.rawBody || !Razorpay.validateWebhookSignature(req.rawBody.toString('utf8'), signature, secret)) {
+    return res.status(400).json({ error: 'Invalid signature.' });
+  }
+  try {
+    const razorpayOrderId = req.body?.payload?.order?.entity?.id;
+    if (req.body?.event === 'order.paid' && razorpayOrderId) await settleRazorpayOrder(razorpayOrderId);
+    res.json({ received: true });
+  } catch (err) {
+    console.error('Razorpay webhook error:', err);
+    res.status(500).json({ error: 'Please retry.' }); // Razorpay sends it again later
+  }
+});
+
+// The checkout page asks this after Razorpay closes. Order IDs are guessable, so return no order details.
+app.post('/api/orders/:orderId/check-payment', rateLimit(60_000, 30), async (req, res) => {
+  try {
+    let order = await findOrderByOrderId(String(req.params.orderId));
+    if (!order) return res.status(404).json({ error: 'Order not found.' });
+    if (order.payment.razorpayOrderId && order.payment.verificationStatus !== 'VERIFIED') {
+      await settleRazorpayOrder(order.payment.razorpayOrderId);
+      order = await findOrderByOrderId(order.orderId);
+    }
+    res.json({ paid: order?.payment.verificationStatus === 'VERIFIED' });
+  } catch (err) {
+    console.error('Payment check error:', err);
+    res.status(500).json({ error: 'Could not check the payment.' });
+  }
+});
+
+// 3. POST /api/orders - Create Order
 app.post('/api/orders', attachCustomer, rateLimit(60_000, 5), async (req, res) => {
   try {
     const { customer, cakeMessage, pickupDate, pickupPoint, college, items } = req.body;
@@ -958,6 +1028,7 @@ app.post('/api/orders', attachCustomer, rateLimit(60_000, 5), async (req, res) =
       upiId: activeUpiId,
       payeeName: activePayeeName,
       upiNote,
+      razorpay: Boolean(razorpay),
       pickupDate: dateV.value,
       pickupPoint: savedOrder.pickupPoint
     });
@@ -970,7 +1041,12 @@ app.post('/api/orders', attachCustomer, rateLimit(60_000, 5), async (req, res) =
 // 4. GET /api/orders/:orderId/payment - Get payment instructions for an order
 app.get('/api/orders/:orderId/payment', async (req, res) => {
   try {
-    const order = await findOrderByOrderId(req.params.orderId);
+    let order = await findOrderByOrderId(req.params.orderId);
+    if (order?.status === 'PAYMENT_PENDING' && order.payment.razorpayOrderId) {
+      // They may have paid already without us hearing about it
+      await settleRazorpayOrder(order.payment.razorpayOrderId);
+      order = await findOrderByOrderId(order.orderId);
+    }
     if (!order) {
       return res.status(404).json({ error: 'Order not found.' });
     }
@@ -991,9 +1067,12 @@ app.get('/api/orders/:orderId/payment', async (req, res) => {
       upiQrString,
       customUpiQrUrl: customUpiQrUrl || undefined,
       verificationStatus: order.payment.verificationStatus,
+      // A rejected order was paid by QR, and that money may have left the account: correct the proof, don't charge again
+      razorpay: order.status === 'PAYMENT_PENDING' ? await razorpayCheckout(order) : undefined,
       status: order.status
     });
   } catch (err: any) {
+    console.error('Payment details error:', err);
     res.status(500).json({ error: 'Failed to get payment details.' });
   }
 });
@@ -1042,31 +1121,13 @@ app.post('/api/orders/:orderId/payment-proof', attachCustomer, rateLimit(60_000,
     if (!updated) {
       return res.status(500).json({ error: 'Could not save your payment details. Please try again.' });
     }
-    const finalOrderDoc = updated;
-
-    // Push confirmed order with payment proof to Google Sheets
-    // These are awaited because Vercel may freeze the function once the response is sent
-    await appendToGoogleSheet(finalOrderDoc);
-
-    // Sync to Notion Database
-    if (finalOrderDoc.notion?.pageId) {
-      await updateNotionOrderStatus(finalOrderDoc.notion.pageId, 'PAYMENT_SUBMITTED', { utr: utrV.value })
-        .catch(err => console.error('Notion UTR update error:', err));
-    } else {
-      await createNotionOrderRow(finalOrderDoc).then(notionRes => {
-        if (notionRes.pageId) {
-          return updateOrderStatusInDb(orderId, undefined, undefined, {
-            pageId: notionRes.pageId,
-            pageUrl: notionRes.pageUrl
-          }).catch(err => console.error('Error saving Notion pageId to order:', err));
-        }
-      }).catch(err => console.error('Notion async mirror error on payment submit:', err));
-    }
+    // Awaited because Vercel may freeze the function once the response is sent
+    await mirrorOrder(updated);
 
     res.json({
       success: true,
       message: 'Payment proof submitted. Awaiting admin verification.',
-      order: finalOrderDoc
+      order: updated
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to submit payment proof.' });
@@ -1110,6 +1171,7 @@ app.patch('/api/admin/orders/:orderId/verify-payment', requireAdminAuth, async (
       await sendPaymentConfirmationEmails(updated).catch(err =>
         console.error('Email dispatch error on verify:', err)
       );
+      await sendOrderConfirmedWhatsApp(updated);
 
       return res.json({ success: true, message: 'Payment verified.', order: updated });
     } else {
@@ -1404,6 +1466,7 @@ app.patch('/api/admin/orders/:orderId/status', requireAdminAuth, async (req, res
         console.error('Automatic email sending error:', mailErr);
       });
     }
+    if (status === 'PAID_VERIFIED' && order.status !== status) await sendOrderConfirmedWhatsApp(updated);
 
     // Mirror status update to Notion database row
     if (updated.notion?.pageId) {

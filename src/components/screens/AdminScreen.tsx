@@ -40,6 +40,16 @@ import {
 import { CanonicalOrderStatus, OrderData, CakeItem } from '../../types';
 import { API_BASE } from '../../config';
 import { DietaryBadge } from '../common/DietaryBadge';
+import { CakeCard } from '../common/CakeCard';
+
+const newItemSizes = (type: 'cake' | 'biscuit') =>
+  (type === 'biscuit' ? ['250g Pack', '500g Pack', '1kg Box'] : ['0.5kg', '1kg', '2kg']).map(key => ({ key, price: 0 }));
+
+// An empty id marks an item that isn't on the menu yet. Prices of 0 show as blank and must be filled in.
+const blankItem = (type: 'cake' | 'biscuit'): CakeItem => ({
+  id: '', name: '', description: '', images: [], isAvailable: true, category: '', itemType: type, dietary: 'eggless',
+  weights: newItemSizes(type), flavours: [{ key: 'Classic', extra: 0 }], toppings: [], addOns: []
+});
 
 // Helper to compress and convert device file into a crisp Base64 Data URL
 const processImageFile = (file: File): Promise<string> => {
@@ -150,14 +160,6 @@ export const AdminScreen: React.FC = () => {
   const [isUpdatingSettings, setIsUpdatingSettings] = useState(false);
 
   // Add/Edit Item Modal State
-  const [isAddCakeOpen, setIsAddCakeOpen] = useState(false);
-  const [newCakeItemType, setNewCakeItemType] = useState<'cake' | 'biscuit'>('cake');
-  const [newCakeDietary, setNewCakeDietary] = useState<'eggless' | 'egg'>('eggless');
-  const [newCakeName, setNewCakeName] = useState('');
-  const [newCakeDescription, setNewCakeDescription] = useState('');
-  const [newCakeBasePrice, setNewCakeBasePrice] = useState(470);
-  const [newCakeCategory, setNewCakeCategory] = useState('Fruit Pastries');
-  const [newCakeImages, setNewCakeImages] = useState<string[]>([]);
   const [catalogFilter, setCatalogFilter] = useState<'all' | 'cake' | 'biscuit'>('all');
   const [catalogSearch, setCatalogSearch] = useState('');
 
@@ -169,7 +171,6 @@ export const AdminScreen: React.FC = () => {
   const [isUploadingImage, setIsUploadingImage] = useState(false);
 
   const editFileInputRef = useRef<HTMLInputElement | null>(null);
-  const addFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Saves one photo in the site's own storage and returns its permanent address
   const uploadPhoto = async (file: File): Promise<string> => {
@@ -184,7 +185,7 @@ export const AdminScreen: React.FC = () => {
     return `${API_BASE}${data.url}`;
   };
 
-  const handleDeviceUpload = async (input: HTMLInputElement, isEditMode: boolean) => {
+  const handleDeviceUpload = async (input: HTMLInputElement) => {
     const files = Array.from(input.files || []);
     input.value = ''; // lets the same file be picked again
     if (!files.length) return;
@@ -192,11 +193,7 @@ export const AdminScreen: React.FC = () => {
     try {
       for (const file of files) {
         const url = await uploadPhoto(file);
-        if (isEditMode) {
-          setEditingCake(prev => prev ? { ...prev, images: [...prev.images, url] } : null);
-        } else {
-          setNewCakeImages(prev => [...prev, url]);
-        }
+        setEditingCake(prev => prev ? { ...prev, images: [...prev.images, url] } : null);
       }
     } catch (err: any) {
       alert(err.message);
@@ -622,84 +619,7 @@ export const AdminScreen: React.FC = () => {
     }
   };
 
-  const handleCreateCake = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!adminToken || !newCakeName.trim()) return;
-
-    const isBiscuit = newCakeItemType === 'biscuit';
-    const weights = isBiscuit
-      ? [
-          { key: '250g Pack', price: Math.round(newCakeBasePrice * 0.35) },
-          { key: '500g Pack', price: Math.round(newCakeBasePrice * 0.6) },
-          { key: '1kg Box', price: newCakeBasePrice }
-        ]
-      : [
-          { key: '0.5kg', price: Math.round(newCakeBasePrice * 0.58) },
-          { key: '1kg', price: newCakeBasePrice },
-          { key: '2kg', price: Math.round(newCakeBasePrice * 1.9) }
-        ];
-
-    try {
-      const res = await fetch(`${API_BASE}/api/admin/cakes`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${adminToken}`
-        },
-        body: JSON.stringify({
-          name: newCakeName.trim(),
-          description: newCakeDescription.trim() || (isBiscuit ? 'Fresh handcrafted bakery cookies' : 'Delicious artisanal cake'),
-          category: newCakeCategory,
-          itemType: newCakeItemType,
-          dietary: newCakeDietary,
-          images: newCakeImages.length > 0
-            ? newCakeImages
-            : isBiscuit 
-            ? ['https://images.unsplash.com/photo-1558961363-fa8fdf82db35?auto=format&fit=crop&w=800&q=80']
-            : ['https://images.unsplash.com/photo-1578985545062-69928b1d9587?auto=format&fit=crop&w=800&q=80'],
-          weights,
-          flavours: isBiscuit 
-            ? [
-                { key: 'Original Classic', extra: 0 },
-                { key: 'Chocolate Infusion', extra: 15 }
-              ]
-            : [
-                { key: 'Classic Flavour', extra: 0 },
-                { key: 'Chocolate', extra: 20 }
-              ],
-          toppings: [
-            { key: 'Choco chips', extra: 10 },
-            { key: 'Almond Flakes', extra: 15 }
-          ],
-          addOns: isBiscuit
-            ? [
-                { key: 'Gift Packaging Box', extra: 25 },
-                { key: 'Celebration Card', extra: 15 }
-              ]
-            : [
-                { key: 'Candles', extra: 10 },
-                { key: 'Knife', extra: 10 },
-                { key: 'Sparkler Candle', extra: 25 }
-              ],
-          isAvailable: true
-        })
-      });
-
-      if (res.ok) {
-        setIsAddCakeOpen(false);
-        setNewCakeName('');
-        setNewCakeDescription('');
-        setNewCakeImages([]);
-        fetchCakes(true);
-      } else {
-        const errData = await res.json().catch(() => ({}));
-        alert(errData.error || 'Failed to create item.');
-      }
-    } catch (err) {
-      console.error('Create item error:', err);
-      alert('Network error while creating item.');
-    }
-  };
+  const isNewItem = !!editingCake && !(editingCake.id || editingCake._id);
 
   const handleOpenEdit = (cake: CakeItem) => {
     // Clone cake object deeply so edits do not mutate list until saved
@@ -713,12 +633,11 @@ export const AdminScreen: React.FC = () => {
     if (!adminToken || !editingCake) return;
 
     const id = editingCake.id || editingCake._id;
-    if (!id) return;
 
     setIsSavingItem(true);
     try {
-      const res = await fetch(`${API_BASE}/api/admin/cakes/${id}`, {
-        method: 'PATCH',
+      const res = await fetch(`${API_BASE}/api/admin/cakes${id ? `/${id}` : ''}`, {
+        method: id ? 'PATCH' : 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${adminToken}`
@@ -739,7 +658,9 @@ export const AdminScreen: React.FC = () => {
       });
 
       if (res.ok) {
-        setEditSuccessMsg('Item changes saved successfully! Live menu updated.');
+        setEditSuccessMsg(!id
+          ? `${editingCake.name.trim()} added${editingCake.isAvailable ? ' to the menu' : ', hidden from customers'}.`
+          : 'Item changes saved successfully! Live menu updated.');
         await fetchCakes(true);
         setTimeout(() => {
           setEditingCake(null);
@@ -751,7 +672,7 @@ export const AdminScreen: React.FC = () => {
       }
     } catch (err) {
       console.error('Save cake edit error:', err);
-      alert('Error updating item.');
+      alert('Could not reach the server, so the item was not saved. Please try again.');
     } finally {
       setIsSavingItem(false);
     }
@@ -1273,7 +1194,7 @@ export const AdminScreen: React.FC = () => {
 
             <div className="flex items-center gap-2">
               <button
-                onClick={() => setIsAddCakeOpen(true)}
+                onClick={() => handleOpenEdit(blankItem(catalogFilter === 'biscuit' ? 'biscuit' : 'cake'))}
                 className="px-4 py-2 rounded-xl bg-berry hover:bg-berry-deep text-white font-bold text-xs shadow-md flex items-center gap-1.5 cursor-pointer transition-all"
               >
                 <Plus className="w-4 h-4" />
@@ -1328,174 +1249,6 @@ export const AdminScreen: React.FC = () => {
             </div>
           </div>
 
-          {/* Quick Add Item Modal */}
-          {isAddCakeOpen && (
-            <form onSubmit={handleCreateCake} className="bg-white p-6 rounded-2xl border-2 border-berry/30 shadow-xl space-y-4 animate-fade-in">
-              <div className="flex items-center justify-between border-b border-line pb-3">
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-berry" />
-                  <h3 className="text-sm font-semibold text-ink">Add New Item to Bakery Menu</h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsAddCakeOpen(false)}
-                  className="w-7 h-7 rounded-full bg-blush hover:bg-blush flex items-center justify-center text-muted cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
-                <div>
-                  <label className="text-xs font-semibold text-muted">Item Type</label>
-                  <select
-                    value={newCakeItemType}
-                    onChange={(e) => {
-                      const type = e.target.value as 'cake' | 'biscuit';
-                      setNewCakeItemType(type);
-                      setNewCakeCategory(type === 'cake' ? 'Fruit Pastries' : 'Butter'); // each type has its own categories
-                    }}
-                    className="w-full px-3 py-2 rounded-xl bg-blush border border-line text-xs font-bold"
-                  >
-                    <option value="cake">Cake</option>
-                    <option value="biscuit">Biscuit / Cookie</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-muted">Dietary</label>
-                  <select
-                    value={newCakeDietary}
-                    onChange={(e) => setNewCakeDietary(e.target.value as 'eggless' | 'egg')}
-                    className="w-full px-3 py-2 rounded-xl bg-blush border border-line text-xs font-bold"
-                  >
-                    <option value="eggless">Eggless</option>
-                    <option value="egg">Contains Egg</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-muted">Item Name</label>
-                  <input
-                    type="text"
-                    placeholder={newCakeItemType === 'cake' ? 'e.g. Belgian Truffle Noir' : 'e.g. Butter Shortbread'}
-                    value={newCakeName}
-                    onChange={(e) => setNewCakeName(e.target.value)}
-                    required
-                    maxLength={100}
-                    onInput={(e: React.FormEvent<HTMLInputElement>) => { e.currentTarget.value = e.currentTarget.value.replace(/[<>{}]/g, ''); }}
-                    className="w-full px-3 py-2 rounded-xl bg-blush border border-line text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-muted">Base Price (1kg)</label>
-                  <input
-                    type="number"
-                    value={newCakeBasePrice}
-                    onChange={(e) => setNewCakeBasePrice(Number(e.target.value))}
-                    required
-                    min={0}
-                    max={100000}
-                    className="w-full px-3 py-2 rounded-xl bg-blush border border-line text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-muted">Category</label>
-                  <select
-                    value={newCakeCategory}
-                    onChange={(e) => setNewCakeCategory(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-blush border border-line text-xs font-bold"
-                  >
-                    {newCakeItemType === 'cake' ? (
-                      <>
-                        <option value="Fruit Pastries">Fruit Pastries</option>
-                        <option value="Chocolate">Chocolate</option>
-                        <option value="Classic">Classic</option>
-                        <option value="Premium">Premium</option>
-                        <option value="Specialty">Specialty</option>
-                      </>
-                    ) : (
-                      <>
-                        <option value="Butter">Butter</option>
-                        <option value="Chocolate">Chocolate</option>
-                        <option value="Nutty">Nutty</option>
-                        <option value="Traditional">Traditional</option>
-                        <option value="Healthy">Healthy</option>
-                      </>
-                    )}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-muted">Description</label>
-                <textarea
-                  rows={2}
-                  placeholder={newCakeItemType === 'cake' ? 'Rich sponge with luscious layers...' : 'Crispy golden baked cookies with pure butter...'}
-                  value={newCakeDescription}
-                  onChange={(e) => setNewCakeDescription(e.target.value)}
-                  maxLength={500}
-                  className="w-full px-3 py-2 rounded-xl bg-blush border border-line text-xs"
-                />
-              </div>
-
-              {/* Photos & Device Upload for Add Item */}
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-muted">Item Photos</label>
-                  <button
-                    type="button"
-                    onClick={() => addFileInputRef.current?.click()}
-                    disabled={isUploadingImage}
-                    className="px-3 py-1.5 rounded-xl bg-berry/10 hover:bg-berry/15 text-berry-deep text-xs font-bold flex items-center gap-1.5 cursor-pointer border border-line"
-                  >
-                    {isUploadingImage ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                    <span>Upload from Device</span>
-                  </button>
-                  <input
-                    type="file"
-                    ref={addFileInputRef}
-                    accept="image/jpeg,image/png,image/webp"
-                    multiple
-                    onChange={(e) => handleDeviceUpload(e.target, false)}
-                    className="hidden"
-                  />
-                </div>
-
-                {newCakeImages.length > 0 && (
-                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                    {newCakeImages.map((img, idx) => (
-                      <div key={idx} className="relative aspect-square rounded-xl overflow-hidden bg-blush border border-line group">
-                        <img src={img} alt="" className="w-full h-full object-cover" />
-                        <button
-                          type="button"
-                          onClick={() => setNewCakeImages(newCakeImages.filter((_, i) => i !== idx))}
-                          className="absolute top-1 right-1 w-5 h-5 rounded-full bg-berry text-white flex items-center justify-center cursor-pointer"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2 border-t border-line">
-                <button
-                  type="button"
-                  onClick={() => setIsAddCakeOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-line text-xs font-semibold text-muted hover:bg-blush cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-xl bg-berry hover:bg-berry-deep text-white text-xs font-bold shadow-md cursor-pointer"
-                >
-                  Save New Item
-                </button>
-              </div>
-            </form>
-          )}
-
           {/* FULL MANUAL ITEM EDITOR MODAL */}
           {editingCake && (
             <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
@@ -1509,14 +1262,16 @@ export const AdminScreen: React.FC = () => {
                       }`}>
                         {editingCake.itemType === 'biscuit' ? 'BISCUIT ITEM' : 'CAKE ITEM'}
                       </span>
-                      <span className="text-xs text-muted font-mono">ID: {editingCake.id || editingCake._id}</span>
+                      {!isNewItem && <span className="text-xs text-muted font-mono">ID: {editingCake.id || editingCake._id}</span>}
                     </div>
                     <h2 className="text-lg font-semibold text-ink font-serif mt-0.5">
-                      Edit Item: {editingCake.name}
+                      {isNewItem ? 'Add a new item' : `Edit Item: ${editingCake.name}`}
                     </h2>
                   </div>
 
                   <button
+                    type="button"
+                    aria-label="Close"
                     onClick={() => setEditingCake(null)}
                     className="w-8 h-8 rounded-full bg-white border border-line hover:bg-blush flex items-center justify-center text-muted cursor-pointer"
                   >
@@ -1556,7 +1311,11 @@ export const AdminScreen: React.FC = () => {
                         <label className="text-xs font-semibold text-muted">Item Type</label>
                         <select
                           value={editingCake.itemType || 'cake'}
-                          onChange={(e) => setEditingCake({ ...editingCake, itemType: e.target.value as 'cake' | 'biscuit' })}
+                          onChange={(e) => {
+                            const itemType = e.target.value as 'cake' | 'biscuit';
+                            const unpriced = isNewItem && editingCake.weights.every(w => !w.price);
+                            setEditingCake({ ...editingCake, itemType, weights: unpriced ? newItemSizes(itemType) : editingCake.weights });
+                          }}
                           className="w-full px-3 py-2 rounded-xl bg-blush border border-line text-xs font-bold"
                         >
                           <option value="cake">Cake</option>
@@ -1581,9 +1340,14 @@ export const AdminScreen: React.FC = () => {
                           value={editingCake.category || ''}
                           onChange={(e) => setEditingCake({ ...editingCake, category: e.target.value })}
                           placeholder="e.g. Fruit Pastries, Chocolate"
+                          list="item-categories"
+                          required={isNewItem}
                           maxLength={50}
                           className="w-full px-3 py-2 rounded-xl bg-blush border border-line text-xs"
                         />
+                        <datalist id="item-categories">
+                          {[...new Set(cakes.filter(c => (c.itemType || 'cake') === (editingCake.itemType || 'cake')).map(c => c.category))].map(c => c && <option key={c} value={c} />)}
+                        </datalist>
                       </div>
                     </div>
 
@@ -1606,7 +1370,7 @@ export const AdminScreen: React.FC = () => {
                         <h3 className="text-xs font-bold text-ink">
                           2. Photos & Device Upload
                         </h3>
-                        <p className="text-xs text-muted">The first photo is the one customers see on the menu. Press Save & Sync Changes when you're done.</p>
+                        <p className="text-xs text-muted">The first photo is the one customers see on the menu. {isNewItem ? 'Without a photo, a sample one is shown.' : "Press Save & Sync Changes when you're done."}</p>
                       </div>
                       <button
                         type="button"
@@ -1622,7 +1386,7 @@ export const AdminScreen: React.FC = () => {
                         ref={editFileInputRef}
                         accept="image/jpeg,image/png,image/webp"
                         multiple
-                        onChange={(e) => handleDeviceUpload(e.target, true)}
+                        onChange={(e) => handleDeviceUpload(e.target)}
                         className="hidden"
                       />
                     </div>
@@ -1659,7 +1423,7 @@ export const AdminScreen: React.FC = () => {
                               const updated = editingCake.images.filter((_, i) => i !== idx);
                               setEditingCake({ 
                                 ...editingCake, 
-                                images: updated.length ? updated : ['https://images.unsplash.com/photo-1578985545062-69928b1d9587?auto=format&fit=crop&w=800&q=80'] 
+                                images: updated.length || isNewItem ? updated : ['https://images.unsplash.com/photo-1578985545062-69928b1d9587?auto=format&fit=crop&w=800&q=80'] 
                               });
                             }}
                             className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-berry text-white flex items-center justify-center opacity-90 hover:opacity-100 cursor-pointer"
@@ -1709,7 +1473,7 @@ export const AdminScreen: React.FC = () => {
                         onClick={() => {
                           setEditingCake({
                             ...editingCake,
-                            weights: [...editingCake.weights, { key: '500g', price: 300 }]
+                            weights: [...editingCake.weights, { key: '', price: 0 }]
                           });
                         }}
                         className="text-xs text-berry hover:text-berry-deep font-bold flex items-center gap-1 cursor-pointer"
@@ -1733,13 +1497,15 @@ export const AdminScreen: React.FC = () => {
                             }}
                             required
                             maxLength={50}
-                            className="flex-1 px-3 py-1.5 rounded-lg bg-white border border-line text-xs font-bold"
+                            className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-white border border-line text-xs font-bold"
                           />
                           <div className="flex items-center gap-1">
                             <span className="text-xs font-bold text-muted">₹</span>
                             <input
                               type="number"
-                              value={w.price}
+                              value={w.price || ''}
+                              placeholder="Price"
+                              aria-label={`Price for ${w.key || 'this size'}`}
                               onChange={(e) => {
                                 const updated = [...editingCake.weights];
                                 updated[idx].price = Number(e.target.value);
@@ -1780,7 +1546,7 @@ export const AdminScreen: React.FC = () => {
                         onClick={() => {
                           setEditingCake({
                             ...editingCake,
-                            flavours: [...editingCake.flavours, { key: 'New Flavour', extra: 0 }]
+                            flavours: [...editingCake.flavours, { key: '', extra: 0 }]
                           });
                         }}
                         className="text-xs text-berry hover:text-berry-deep font-bold flex items-center gap-1 cursor-pointer"
@@ -1804,10 +1570,10 @@ export const AdminScreen: React.FC = () => {
                             }}
                             required
                             maxLength={50}
-                            className="flex-1 px-3 py-1.5 rounded-lg bg-white border border-line text-xs font-bold"
+                            className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-white border border-line text-xs font-bold"
                           />
                           <div className="flex items-center gap-1">
-                            <span className="text-xs font-medium text-muted">+₹</span>
+                            <span className="text-xs font-medium text-muted whitespace-nowrap">+₹</span>
                             <input
                               type="number"
                               value={f.extra}
@@ -1850,7 +1616,7 @@ export const AdminScreen: React.FC = () => {
                         onClick={() => {
                           setEditingCake({
                             ...editingCake,
-                            toppings: [...editingCake.toppings, { key: 'New Topping', extra: 10 }]
+                            toppings: [...editingCake.toppings, { key: '', extra: 0 }]
                           });
                         }}
                         className="text-xs text-berry hover:text-berry-deep font-bold flex items-center gap-1 cursor-pointer"
@@ -1874,10 +1640,10 @@ export const AdminScreen: React.FC = () => {
                             }}
                             required
                             maxLength={50}
-                            className="flex-1 px-3 py-1.5 rounded-lg bg-white border border-line text-xs font-bold"
+                            className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-white border border-line text-xs font-bold"
                           />
                           <div className="flex items-center gap-1">
-                            <span className="text-xs font-medium text-muted">+₹</span>
+                            <span className="text-xs font-medium text-muted whitespace-nowrap">+₹</span>
                             <input
                               type="number"
                               value={t.extra}
@@ -1918,7 +1684,7 @@ export const AdminScreen: React.FC = () => {
                         onClick={() => {
                           setEditingCake({
                             ...editingCake,
-                            addOns: [...editingCake.addOns, { key: 'Sparkler Candle', extra: 25 }]
+                            addOns: [...editingCake.addOns, { key: '', extra: 0 }]
                           });
                         }}
                         className="text-xs text-berry hover:text-berry-deep font-bold flex items-center gap-1 cursor-pointer"
@@ -1942,10 +1708,10 @@ export const AdminScreen: React.FC = () => {
                             }}
                             required
                             maxLength={50}
-                            className="flex-1 px-3 py-1.5 rounded-lg bg-white border border-line text-xs font-bold"
+                            className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-white border border-line text-xs font-bold"
                           />
                           <div className="flex items-center gap-1">
-                            <span className="text-xs font-medium text-muted">+₹</span>
+                            <span className="text-xs font-medium text-muted whitespace-nowrap">+₹</span>
                             <input
                               type="number"
                               value={a.extra}
@@ -1998,8 +1764,20 @@ export const AdminScreen: React.FC = () => {
                     </button>
                   </div>
 
+                  <div className="space-y-3">
+                    <h3 className="text-xs font-bold text-ink border-b border-line pb-1">Preview: how customers will see it</h3>
+                    <div inert className="w-64 max-w-full">
+                      <CakeCard item={{
+                        ...editingCake,
+                        name: editingCake.name || 'Item name',
+                        weights: editingCake.weights.some(w => w.price) ? editingCake.weights.filter(w => w.price) : editingCake.weights
+                      }} />
+                    </div>
+                  </div>
+
                   {/* Footer Actions */}
                   <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-line">
+                    {isNewItem ? <span /> : (
                     <button
                       type="button"
                       onClick={() => handleDeleteItem(editingCake.id || editingCake._id!, editingCake.name)}
@@ -2008,6 +1786,7 @@ export const AdminScreen: React.FC = () => {
                       <Trash2 className="w-4 h-4" />
                       <span>Delete Item Permanently</span>
                     </button>
+                    )}
 
                     <div className="flex items-center gap-2 w-full sm:w-auto">
                       <button
@@ -2019,7 +1798,7 @@ export const AdminScreen: React.FC = () => {
                       </button>
                       <button
                         type="submit"
-                        disabled={isSavingItem}
+                        disabled={isSavingItem || isUploadingImage || !!editSuccessMsg}
                         className="flex-1 sm:flex-none px-6 py-2.5 rounded-xl bg-berry hover:bg-berry-deep disabled:bg-berry/60 text-white font-bold text-xs shadow-lg flex items-center justify-center gap-2 cursor-pointer"
                       >
                         {isSavingItem ? (
@@ -2030,7 +1809,7 @@ export const AdminScreen: React.FC = () => {
                         ) : (
                           <>
                             <CheckCircle2 className="w-4 h-4" />
-                            <span>Save & Sync Changes</span>
+                            <span>{isNewItem ? 'Add to menu' : 'Save & Sync Changes'}</span>
                           </>
                         )}
                       </button>

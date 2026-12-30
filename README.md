@@ -22,9 +22,10 @@
    - **Toppings**: e.g., Choco chips (+₹10), Oreo (+₹20), Fresh Berries (+₹25)
    - **Add-ons**: Candles (+₹10), Knife (+₹10), Sparkler Candle (+₹25)
    - Unit price and totals are validated and calculated securely on the server to prevent price tampering.
-6. **Manual UPI Payment Verification**:
-   - Orders are created as `PAYMENT_PENDING` and show a UPI QR/deep link.
-   - Customers submit a UTR and optional screenshot; admins verify manually.
+6. **Automatic Payment Verification (Razorpay)**:
+   - Orders are created as `PAYMENT_PENDING` and become `PAID_VERIFIED` once Razorpay confirms the money arrived.
+   - The customer and the admin then get a WhatsApp message and an email.
+   - Without Razorpay keys, checkout falls back to a UPI QR, UTR and screenshot that an admin verifies by hand.
 7. **MongoDB (Operational Source of Truth) & Notion Admin Mirror**:
    - Full operational order data is stored in MongoDB (`cakes` and `orders` collections).
    - Real-time mirroring to Notion database ("CakeCampus Orders") for easy administrative viewing.
@@ -100,10 +101,52 @@ The site and the API deploy together: `vercel.json` sends `/api/*` to the Expres
 - `ADMIN_DEFAULT_PASSWORD` (password for the first admin account on a new database)
 - `VITE_FIREBASE_*` (all values from the Firebase console; also used to verify Google Sign-In)
 - `RESEND_API_KEY`, `MAIL_FROM`, `OWNER_EMAIL` (order emails)
-- `CAMPUS_UPI_ID`, `CAMPUS_UPI_PAYEE_NAME` (payments)
+- `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` (automatic payments, see below)
+- `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `ADMIN_WHATSAPP_NUMBER` (WhatsApp messages, see below)
+- `CAMPUS_UPI_ID`, `CAMPUS_UPI_PAYEE_NAME` (manual payments, used only without Razorpay)
 
 The API answers with a 503 that names the problem if the database or `JWT_SECRET` is missing.
 Check `/api/health` after deploying.
+
+### Setting up Razorpay
+
+Razorpay is off, and customers pay by UPI QR, until these keys are set. When you turn it on, also update the payment
+wording in `HomeScreen.tsx`, `ContactScreen.tsx` and `OrderTrackScreen.tsx`, which describes the UTR and screenshot.
+
+1. Create an account at razorpay.com and finish the ID and bank verification. Test mode works before that.
+2. **Account & Settings → API Keys**: generate a key. Save the ID and secret as `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`.
+3. **Account & Settings → Webhooks**: add `https://cake-campus.vercel.app/api/razorpay/webhook`, tick only the
+   `order.paid` event, and make up a long random secret. Save the same secret as `RAZORPAY_WEBHOOK_SECRET`.
+4. Leave payment capture on **automatic** (the default). Payments that aren't captured never confirm an order.
+
+Try it with test keys first. Live mode needs its own keys and its own webhook.
+
+### Setting up WhatsApp
+
+1. At developers.facebook.com, create a Business app and add WhatsApp. Register a sending number that is **not**
+   the admin's own number, and add a payment method.
+2. Save its Phone number ID as `WHATSAPP_PHONE_NUMBER_ID`, and a **permanent** System User token with the
+   `whatsapp_business_messaging` permission as `WHATSAPP_TOKEN`. The token on the setup page expires within a day.
+3. Set `ADMIN_WHATSAPP_NUMBER` with the country code, for example `919876543210`.
+4. In WhatsApp Manager, create these two templates. Category **Utility**, language **English** (`en`), names exactly as shown:
+
+`cakecampus_order_confirmed`
+```
+Hi {{1}}, your CakeCampus order {{2}} is confirmed. We have received your payment of ₹{{3}}. Collect your cake on {{4}} at {{5}}. Please show your order ID at the counter.
+```
+
+`cakecampus_new_order`
+```
+New paid order {{1}} for ₹{{2}}.
+Customer: {{3}}
+Items: {{4}}
+Message on cake: {{5}}
+Pickup: {{6}}
+Payment reference: {{7}}
+Please prepare it in time for pickup.
+```
+
+If a message can't be sent, the order is still confirmed and the reason is in the server logs.
 
 ---
 
@@ -112,6 +155,8 @@ Check `/api/health` after deploying.
 - `GET /api/cakes` — Fetch list of available cakes with options & prices
 - `GET /api/cakes/:id` — Fetch details for a specific cake
 - `POST /api/orders` — Create a `PAYMENT_PENDING` order + UPI instructions + Notion row
+- `POST /api/orders/:orderId/check-payment` — Ask Razorpay whether the order is paid
+- `POST /api/razorpay/webhook` — Razorpay's signed `order.paid` notification
 - `POST /api/orders/:orderId/payment-proof` — Submit UTR and optional screenshot URL
 - `PATCH /api/admin/orders/:orderId/verify-payment` — Admin verify or reject payment
 - `PATCH /api/admin/settings/delivery-charge` — Update the configurable delivery charge
