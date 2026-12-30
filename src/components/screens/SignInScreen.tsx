@@ -101,22 +101,22 @@ export const SignInScreen: React.FC = () => {
   const switchMode = (m: 'login' | 'register') => { setMode(m); setErrorMessage(null); };
 
   return (
-    <div className="min-h-dvh bg-berry md:bg-blush text-ink md:flex md:items-center md:justify-center md:p-8">
-      <div className="md:w-full md:max-w-4xl md:grid md:grid-cols-2 md:rounded-2xl md:overflow-hidden md:bg-white md:border md:border-line">
-        <div className="relative bg-ink text-white h-56 md:h-auto flex flex-col justify-end">
-          <img src="/hero_cake.jpg" alt="" className="absolute inset-0 w-full h-full object-cover object-[62%_30%]" />
+    <div className="min-h-dvh bg-ink md:bg-blush text-ink md:flex md:items-center md:justify-center md:p-8">
+      <div className="md:w-full md:max-w-5xl md:grid md:grid-cols-2 md:rounded-3xl md:overflow-hidden md:bg-white md:border md:border-line">
+        <div className="relative bg-ink text-white h-72 md:h-auto flex flex-col justify-end">
+          <img src="/hero_cake.jpg" alt="" className="absolute inset-0 w-full h-full object-cover object-[70%_30%]" />
           <div className="absolute inset-0 bg-linear-to-t from-ink via-ink/40 to-ink/30" />
-          <p className="absolute top-4 left-4 md:top-7 md:left-7 font-serif text-2xl">CakeCampus</p>
-          <div className="relative px-4 pb-9 md:p-7">
-            <h1 className="font-serif text-3xl md:text-5xl leading-[1.05]">Order today, celebrate tomorrow</h1>
+          <p className="absolute top-4 left-5 md:top-9 md:left-9 font-serif text-2xl">CakeCampus</p>
+          <div className="relative px-5 pb-10 md:p-9">
+            <h1 className="font-serif text-4xl md:text-6xl leading-[1.02]">Order today, celebrate tomorrow</h1>
             <p className="mt-1.5 text-white/90 hidden md:block">Fresh cakes and biscuits, ordered by 6 PM and collected on your campus the next day.</p>
           </div>
         </div>
 
-        <main className="relative -mt-5 md:mt-0 rounded-t-2xl md:rounded-none bg-white px-4 py-5 md:p-8 space-y-5 min-h-[calc(100dvh-13rem)] md:min-h-0">
-          <div role="group" aria-label="New or returning" className="grid grid-cols-2 p-1 rounded-xl bg-cream">
+        <main className="relative -mt-6 md:mt-0 rounded-t-3xl md:rounded-none bg-white px-5 py-6 md:p-10 space-y-5 min-h-[calc(100dvh-16.5rem)] md:min-h-0">
+          <div role="group" aria-label="New or returning" className="grid grid-cols-2 p-1 rounded-full bg-cream">
             {([['register', 'New account'], ['login', 'Sign in']] as const).map(([m, label]) => (
-              <button key={m} type="button" onClick={() => switchMode(m)} aria-pressed={mode === m} className={`min-h-11 rounded-lg font-semibold ${mode === m ? 'bg-white text-berry shadow-sm' : 'text-cocoa'}`}>{label}</button>
+              <button key={m} type="button" onClick={() => switchMode(m)} aria-pressed={mode === m} className={`min-h-11 rounded-full font-semibold ${mode === m ? 'bg-white text-berry shadow-sm' : 'text-cocoa'}`}>{label}</button>
             ))}
           </div>
 

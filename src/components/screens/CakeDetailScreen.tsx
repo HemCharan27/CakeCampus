@@ -121,7 +121,7 @@ export const CakeDetailScreen: React.FC = () => {
 
   const extras = (title: string, options: { key: string; extra: number }[], selected: string[], toggle: (key: string) => void) => options.length > 0 && (
     <fieldset>
-      <legend className="font-bold text-lg">{title} <span className="font-normal text-muted text-base">(optional)</span></legend>
+      <legend className="font-serif text-2xl">{title} <span className="font-normal text-muted text-base">(optional)</span></legend>
       <div className="divide-y divide-line">
         {options.map(o => (
           <button key={o.key} type="button" aria-pressed={selected.includes(o.key)} onClick={() => toggle(o.key)} className={row}>
@@ -138,9 +138,9 @@ export const CakeDetailScreen: React.FC = () => {
         <ArrowLeft className="w-4 h-4" />Back to the menu
       </button>
 
-      <div className="grid md:grid-cols-2 gap-5 md:gap-12 items-start">
-        <div className="relative md:sticky md:top-40 lg:top-28 space-y-3">
-          <div className="aspect-4/3 md:aspect-square md:rounded-2xl overflow-hidden bg-blush">
+      <div className="grid md:grid-cols-2 gap-5 md:gap-16 items-start">
+        <div className="relative md:sticky md:top-28 space-y-3">
+          <div className="aspect-square md:rounded-3xl overflow-hidden bg-blush">
             <img src={selectedCake.images[activeImageIndex] || selectedCake.images[0]} alt={selectedCake.name} className="w-full h-full object-cover" />
           </div>
           <div className="md:hidden absolute top-3 inset-x-3 flex justify-between">
@@ -151,9 +151,9 @@ export const CakeDetailScreen: React.FC = () => {
             </button>
           </div>
           {selectedCake.images.length > 1 && (
-            <div className="flex gap-2.5 overflow-x-auto no-scrollbar px-4 py-1 md:px-1">
+            <div className="flex gap-2.5 overflow-x-auto no-scrollbar px-5 py-1 md:px-1">
               {selectedCake.images.map((img, idx) => (
-                <button key={idx} onClick={() => setActiveImageIndex(idx)} aria-label={`Photo ${idx + 1}`} aria-pressed={activeImageIndex === idx} className={`w-16 h-16 shrink-0 rounded-xl overflow-hidden ring-offset-2 ${activeImageIndex === idx ? 'ring-2 ring-berry' : ''}`}>
+                <button key={idx} onClick={() => setActiveImageIndex(idx)} aria-label={`Photo ${idx + 1}`} aria-pressed={activeImageIndex === idx} className={`w-16 h-16 shrink-0 rounded-2xl overflow-hidden ring-offset-2 ${activeImageIndex === idx ? 'ring-2 ring-berry' : ''}`}>
                   <img src={img} alt="" onError={e => { e.currentTarget.parentElement!.hidden = true; }} className="w-full h-full object-cover" />
                 </button>
               ))}
@@ -161,31 +161,31 @@ export const CakeDetailScreen: React.FC = () => {
           )}
         </div>
 
-        <div className="px-4 md:px-0 space-y-7">
+        <div className="px-5 md:px-0 pt-1 space-y-9">
           <div>
             <div className="flex flex-wrap items-center gap-x-3 text-sm text-muted"><DietaryBadge dietary={selectedCake.dietary} />{selectedCake.category}</div>
-            <h1 className="text-2xl md:text-3xl font-bold leading-tight mt-1.5">{selectedCake.name}</h1>
-            <p className="text-muted mt-2">{selectedCake.description}</p>
+            <h1 className="font-serif text-4xl md:text-5xl leading-[1.05] mt-2.5">{selectedCake.name}</h1>
+            <p className="text-muted mt-3 md:text-lg">{selectedCake.description}</p>
           </div>
 
           <fieldset>
-            <legend className="font-bold text-lg mb-2">{isCake ? 'Size' : 'Pack size'}</legend>
+            <legend className="font-serif text-2xl mb-2">{isCake ? 'Size' : 'Pack size'}</legend>
             <div className="grid grid-cols-3 gap-2.5">
               {selectedCake.weights.map(w => {
                 const active = selectedWeightKey === w.key;
                 return (
-                  <button key={w.key} type="button" aria-pressed={active} onClick={() => setSelectedWeightKey(w.key)} className={`min-h-16 px-2 rounded-xl border-2 text-center ${active ? 'border-berry bg-berry/6' : 'border-ink/20 hover:border-ink'}`}>
+                  <button key={w.key} type="button" aria-pressed={active} onClick={() => setSelectedWeightKey(w.key)} className={`min-h-18 px-2 rounded-2xl border-2 text-center ${active ? 'border-berry bg-cream' : 'border-ink/20 hover:border-ink'}`}>
                     <span className="block font-semibold">{w.key}</span>
                     <span className="block text-muted">₹{w.price}</span>
                   </button>
                 );
               })}
             </div>
-            {isCake && serves && <p className="text-sm text-muted mt-2">{selectedWeightKey} serves about {serves} people.</p>}
+            {isCake && serves && <p className="text-sm text-muted mt-3 md:text-lg">{selectedWeightKey} serves about {serves} people.</p>}
           </fieldset>
 
           <fieldset>
-            <legend className="font-bold text-lg">{isCake ? 'Flavour' : 'Variety'}</legend>
+            <legend className="font-serif text-2xl">{isCake ? 'Flavour' : 'Variety'}</legend>
             <div className="divide-y divide-line">
               {selectedCake.flavours.map(f => (
                 <button key={f.key} type="button" aria-pressed={selectedFlavourKey === f.key} onClick={() => setSelectedFlavourKey(f.key)} className={row}>

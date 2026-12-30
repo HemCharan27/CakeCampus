@@ -387,29 +387,29 @@ export const CheckoutScreen: React.FC = () => {
   const days = Array.from({ length: 7 }, (_, i) => DateTime.fromISO(earliestDateStr).plus({ days: i }));
 
   return (
-    <div className="bg-blush md:bg-white min-h-dvh md:min-h-0">
+    <div className="min-h-dvh md:min-h-0">
       <PageHead title={step === 'details' ? 'Checkout' : 'Pay by UPI'} onBack={goBack} backLabel={isResuming ? 'Back to my orders' : step === 'payment' ? 'Back to order details' : 'Back to cart'}>
         {!isResuming && <span className="text-sm text-muted">Step {step === 'details' ? 1 : 2} of 2</span>}
       </PageHead>
 
-      <div className="max-w-7xl mx-auto px-3 sm:px-8 pt-3 pb-36 md:py-8 space-y-3">
+      <div className="max-w-7xl mx-auto px-5 sm:px-8 pt-2 pb-36 md:py-10 space-y-5">
         {errorMessage && (
           <p role="alert" className="notice-error flex gap-2.5"><AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />{errorMessage}</p>
         )}
 
         {step === 'details' && (
-          <form onSubmit={handlePlaceOrder} className="grid md:grid-cols-[1fr_20rem] lg:grid-cols-[1fr_24rem] gap-3 md:gap-8 items-start">
-            <div className="space-y-3 min-w-0">
-              <section className="panel p-4">
-                <h2 className="font-bold text-lg">When will you collect it?</h2>
+          <form onSubmit={handlePlaceOrder} className="grid md:grid-cols-[1fr_20rem] lg:grid-cols-[1fr_24rem] gap-8 md:gap-14 items-start">
+            <div className="space-y-9 min-w-0">
+              <section>
+                <h2 className="font-serif text-2xl md:text-3xl">When will you collect it?</h2>
                 <p className="text-sm text-muted mb-3">Orders close at 6 PM the day before.</p>
-                <div role="group" aria-label="Pickup day" className="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 py-1">
+                <div role="group" aria-label="Pickup day" className="flex gap-2 overflow-x-auto no-scrollbar -mx-5 px-5 py-1 md:mx-0 md:px-0">
                   {days.map(day => {
                     const value = day.toFormat('yyyy-MM-dd');
                     const active = pickupDate === value;
                     return (
                       <button key={value} type="button" onClick={() => setPickupDate(value)} aria-pressed={active} aria-label={day.toFormat('cccc, d LLLL')}
-                        className={`w-16 h-16 shrink-0 rounded-xl border-2 ${active ? 'bg-berry border-berry text-white' : 'border-ink/20 hover:border-ink'}`}>
+                        className={`w-18 h-18 shrink-0 rounded-2xl border-2 ${active ? 'bg-berry border-berry text-white' : 'border-ink/20 hover:border-ink'}`}>
                         <span className="block text-sm">{day.toFormat('ccc')}</span><span className="block font-bold">{day.toFormat('d LLL')}</span>
                       </button>
                     );
@@ -424,16 +424,16 @@ export const CheckoutScreen: React.FC = () => {
                 </p>
               </section>
 
-              <section className="panel p-4">
-                <label><span className="font-bold text-lg block">Name or message on the cake</span>
+              <section>
+                <label><span className="font-serif text-2xl md:text-3xl block">Name or message on the cake</span>
                   <span className="text-sm text-muted block mb-2">Optional, up to 45 characters</span>
                   <input type="text" placeholder="Happy 20th birthday Ananya!" value={cakeMessage} onChange={(e) => setCakeMessage(e.target.value.replace(/[<>{}]/g, ''))} maxLength={45} className="field" />
                 </label>
               </section>
 
-              <section className="panel p-4 space-y-4">
+              <section className="space-y-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-                  <h2 className="font-bold text-lg">Your details</h2>
+                  <h2 className="font-serif text-2xl md:text-3xl">Your details</h2>
                   {!customerUser && (
                     <button type="button" onClick={() => { setAuthModalMode('google'); setIsAuthModalOpen(true); }} className="min-h-11 font-semibold text-berry">Sign in to fill these in</button>
                   )}
@@ -456,9 +456,9 @@ export const CheckoutScreen: React.FC = () => {
               </section>
             </div>
 
-            <div className="space-y-3 md:sticky md:top-40 lg:top-28">
-              <section className="panel p-4">
-                <h2 className="font-bold text-lg mb-2">Your order</h2>
+            <div className="rounded-3xl bg-blush p-5 md:p-7 space-y-5 md:sticky md:top-28">
+              <section>
+                <h2 className="font-serif text-2xl mb-3">Your order</h2>
                 <ul className="space-y-2.5">
                   {cart.map(item => (
                     <li key={item.id} className="flex justify-between gap-4">
@@ -499,14 +499,14 @@ export const CheckoutScreen: React.FC = () => {
                 <p className="mt-1">If the money has already left your account, <strong>don’t pay again</strong>. Send the correct reference number and screenshot below.</p>
               </div>
             )}
-            <div className="grid md:grid-cols-2 gap-3 md:gap-8 items-start">
-              <section className="panel p-4 md:p-6 text-center">
-                <h2 className="font-bold text-lg text-left">1. Pay ₹{finalTotalAmount}</h2>
+            <div className="grid md:grid-cols-2 gap-8 md:gap-14 items-start">
+              <section className="rounded-3xl bg-blush p-5 md:p-8 text-center">
+                <h2 className="font-serif text-2xl md:text-3xl text-left">1. Pay <span className="font-sans font-bold">₹{finalTotalAmount}</span></h2>
                 <p className="text-sm text-muted text-left">Order {finalOrderId}</p>
                 <a href={upiIntentUrl} className="btn-primary w-full mt-4 md:hidden!">Open your UPI app</a>
                 <p className="text-sm text-muted mt-4 md:hidden">or scan this code from another phone</p>
-                <img src={qrImageUrl} alt={`UPI QR code to pay ₹${finalTotalAmount} to ${finalUpiId}`} className="w-48 h-48 md:w-56 md:h-56 object-contain mx-auto my-3" />
-                <dl className="border-t border-line divide-y divide-line text-left">
+                <img src={qrImageUrl} alt={`UPI QR code to pay ₹${finalTotalAmount} to ${finalUpiId}`} className="w-48 h-48 md:w-56 md:h-56 object-contain mx-auto my-4 rounded-2xl bg-white p-2" />
+                <dl className="border-t border-berry/15 divide-y divide-berry/15 text-left">
                   {([['UPI ID', finalUpiId, finalUpiId, 'upi', copiedUpi], ['Amount', `₹${finalTotalAmount}`, String(finalTotalAmount), 'amount', copiedAmount]] as const).map(([label, shown, value, type, copied]) => (
                     <div key={type} className="grid grid-cols-[1fr_auto] items-center gap-x-3 py-2">
                       <dt className="text-sm text-muted">{label}</dt>
@@ -517,9 +517,9 @@ export const CheckoutScreen: React.FC = () => {
                 </dl>
               </section>
 
-              <section className="panel p-4 md:p-6 space-y-4">
+              <section className="space-y-5 md:py-8">
                 <div>
-                  <h2 className="font-bold text-lg">2. Show us you paid</h2>
+                  <h2 className="font-serif text-2xl md:text-3xl">2. Show us you paid</h2>
                   <p className="text-sm text-muted">We check both of these before we confirm your order.</p>
                 </div>
                 <label className="block"><span className="label">UPI reference number (UTR)</span>
@@ -529,7 +529,7 @@ export const CheckoutScreen: React.FC = () => {
                 <div>
                   <p className="label">Payment screenshot</p>
                   {!screenshotPreview ? (
-                    <label className="min-h-28 border-2 border-dashed border-ink/40 hover:border-berry rounded-xl p-4 flex flex-col items-center justify-center text-center gap-1 cursor-pointer focus-within:outline-2 focus-within:outline-berry focus-within:outline-offset-2">
+                    <label className="min-h-28 border-2 border-dashed border-ink/40 hover:border-berry rounded-3xl p-4 flex flex-col items-center justify-center text-center gap-1 cursor-pointer focus-within:outline-2 focus-within:outline-berry focus-within:outline-offset-2">
                       <Upload className="w-6 h-6 text-berry" />
                       <span className="font-semibold">Upload the screenshot</span>
                       <span className="text-sm text-muted">JPG, PNG or WebP, up to 5 MB</span>

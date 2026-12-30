@@ -11,12 +11,12 @@ export const AboutScreen: React.FC = () => {
 
   return (
     <>
-      <PageHead title="About CakeCampus" onBack={() => setCurrentScreen('home')} backLabel="Back to home" />
-      <div className="page pb-40! md:pb-12! grid md:grid-cols-2 gap-6 md:gap-12 items-start">
-        <img src="/hero_cake.jpg" alt="Chocolate layer cake with strawberries" className="w-full aspect-4/3 object-cover rounded-2xl" />
+      <PageHead title="About" onBack={() => setCurrentScreen('home')} backLabel="Back to home" />
+      <div className="page pb-40! md:pb-12! grid md:grid-cols-2 gap-7 md:gap-16 items-start">
+        <img src="/hero_cake.jpg" alt="Chocolate layer cake with strawberries" className="w-full aspect-4/5 md:aspect-square object-cover object-[70%_50%] rounded-3xl" />
         <div className="space-y-6">
           <div>
-            <h2 className="font-serif text-3xl md:text-5xl leading-[1.08]">A bakery that comes to campus</h2>
+            <h2 className="font-serif text-4xl md:text-6xl leading-[1.08]">A bakery that comes to campus</h2>
             <p className="text-muted mt-3">Birthdays, results day, farewells: students shouldn’t have to cross the city for a good cake. CakeCampus takes your order online and brings it to one pickup point on your campus.</p>
           </div>
           <ul className="divide-y divide-line border-y border-line">
@@ -27,7 +27,7 @@ export const AboutScreen: React.FC = () => {
             ] as const).map(([Icon, title, text]) => (
               <li key={title} className="py-4 flex gap-3.5">
                 <Icon className="w-6 h-6 text-berry shrink-0" />
-                <div><h3 className="font-semibold">{title}</h3><p className="text-muted">{text}</p></div>
+                <div><h3 className="font-serif text-xl">{title}</h3><p className="text-muted">{text}</p></div>
               </li>
             ))}
           </ul>

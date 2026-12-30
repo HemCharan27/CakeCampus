@@ -25,22 +25,22 @@ export const CartScreen: React.FC = () => {
   }
 
   return (
-    <div className="min-h-dvh md:min-h-0 bg-blush md:bg-white">
+    <div className="min-h-dvh md:min-h-0">
       {head}
-      <div className="max-w-7xl mx-auto px-3 sm:px-8 pt-3 pb-32 md:py-8 grid md:grid-cols-[1fr_20rem] lg:grid-cols-[1fr_24rem] gap-3 md:gap-8 items-start">
-        <section className="panel p-4">
+      <div className="max-w-7xl mx-auto px-5 sm:px-8 pt-2 pb-32 md:py-10 grid md:grid-cols-[1fr_20rem] lg:grid-cols-[1fr_24rem] gap-5 md:gap-14 items-start">
+        <section>
           <ul className="divide-y divide-line">
             {cart.map(item => (
-              <li key={item.id} className="py-4 first:pt-0 flex gap-3">
-                <img src={item.image} alt="" className="w-16 h-16 md:w-20 md:h-20 rounded-xl object-cover bg-blush shrink-0" />
+              <li key={item.id} className="py-5 first:pt-0 flex gap-4">
+                <img src={item.image} alt="" className="w-24 h-24 md:w-36 md:h-36 rounded-3xl object-cover bg-blush shrink-0" />
                 <div className="flex-1 min-w-0">
-                  <h2 className="font-semibold leading-snug">{item.cakeName}</h2>
+                  <h2 className="font-serif text-xl md:text-2xl leading-tight">{item.cakeName}</h2>
                   <p className="text-sm text-muted">{[item.weightKey, item.flavourKey, ...(item.toppingKeys || []), ...(item.addOnKeys || [])].join(', ')}</p>
-                  <button aria-label={`Remove ${item.cakeName}`} onClick={() => removeFromCart(item.id)} className="min-h-11 -mb-2 text-sm text-muted hover:text-berry inline-flex items-center gap-1.5"><Trash2 className="w-4 h-4" />Remove</button>
-                </div>
-                <div className="flex flex-col items-end gap-2">
-                  <Stepper qty={item.qty} label={item.cakeName} onChange={q => updateCartQty(item.id, q)} />
-                  <span className="font-bold">₹{item.lineTotal}</span>
+                  <p className="font-bold text-lg mt-1">₹{item.lineTotal}</p>
+                  <div className="mt-2 flex items-center justify-between">
+                    <Stepper qty={item.qty} label={item.cakeName} onChange={q => updateCartQty(item.id, q)} />
+                    <button aria-label={`Remove ${item.cakeName}`} onClick={() => removeFromCart(item.id)} className="icon-btn text-muted hover:text-berry"><Trash2 className="w-5 h-5" /></button>
+                  </div>
                 </div>
               </li>
             ))}
@@ -53,8 +53,8 @@ export const CartScreen: React.FC = () => {
           </div>
         </section>
 
-        <div className="space-y-3 md:sticky md:top-40 lg:top-28">
-          <section className="panel p-4 flex gap-3">
+        <div className="rounded-3xl bg-blush p-5 md:p-7 space-y-5 md:sticky md:top-28">
+          <section className="flex gap-3 border-b border-berry/15 pb-5">
             <MapPin className="w-5 h-5 text-berry shrink-0 mt-0.5" />
             <div className="flex-1 min-w-0">
               <h2 className="font-semibold">Collect at {selectedCollege?.pickupPoint || 'CakeCampus Point'}</h2>
@@ -62,12 +62,12 @@ export const CartScreen: React.FC = () => {
             </div>
           </section>
 
-          <section className="panel p-4">
-            <h2 className="font-bold mb-3">Bill</h2>
+          <section>
+            <h2 className="sr-only">Bill</h2>
             <dl className="space-y-2">
               <div className="flex justify-between"><dt className="text-muted">Items</dt><dd>₹{itemsTotal}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">Campus delivery</dt><dd>₹{deliveryCharge}</dd></div>
-              <div className="flex justify-between border-t border-line pt-3 font-bold text-lg"><dt>Total</dt><dd>₹{grandTotal}</dd></div>
+              <div className="flex justify-between border-t border-berry/15 pt-3 font-bold text-xl"><dt>Total</dt><dd>₹{grandTotal}</dd></div>
             </dl>
           </section>
 

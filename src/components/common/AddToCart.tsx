@@ -9,7 +9,7 @@ const extrasOf = (line: CartItem) => [...line.toppingKeys, ...line.addOnKeys];
 
 /** Choose a size, with the first flavour and nothing extra. Other choices are made on the item's own page. */
 const SizeSheet: React.FC<{ item: CakeItem; onClose: () => void }> = ({ item, onClose }) => {
-  const { cart, addToCart, updateCartQty, itemsTotal, setSelectedCake, setCurrentScreen } = useApp();
+  const { cart, addToCart, updateCartQty, setSelectedCake, setCurrentScreen } = useApp();
   const ref = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState('');
   useEffect(() => { ref.current?.showModal(); }, []);
@@ -34,11 +34,11 @@ const SizeSheet: React.FC<{ item: CakeItem; onClose: () => void }> = ({ item, on
 
   return (
     <dialog ref={ref} onClose={onClose} onClick={e => { if (e.target === e.currentTarget) onClose(); }} aria-label={`Choose a size of ${item.name}`} className="sheet">
-      <div className="p-4 sm:p-6 space-y-4">
+      <div className="p-5 sm:p-7 space-y-5">
         <div className="flex items-start gap-3">
-          <img src={item.images[0]} alt="" className="w-14 h-14 rounded-xl object-cover bg-blush" />
+          <img src={item.images[0]} alt="" className="w-20 h-20 rounded-2xl object-cover bg-blush" />
           <div className="flex-1 min-w-0">
-            <h2 className="text-lg font-bold leading-tight">{item.name}</h2>
+            <h2 className="font-serif text-2xl leading-tight">{item.name}</h2>
             {flavour && <p className="text-sm text-muted mt-0.5">With {flavour.key} flavour, no extras</p>}
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="icon-btn -mt-1 -mr-2"><X className="w-5 h-5" /></button>
@@ -83,7 +83,7 @@ const SizeSheet: React.FC<{ item: CakeItem; onClose: () => void }> = ({ item, on
         {cart.length > 0 && (
           <div className="grid grid-cols-2 gap-3">
             <button type="button" onClick={onClose} className="btn-line">Keep shopping</button>
-            <button type="button" onClick={() => setCurrentScreen('cart')} className="btn-primary">View cart, ₹{itemsTotal}</button>
+            <button type="button" onClick={() => setCurrentScreen('cart')} className="btn-primary">View cart</button>
           </div>
         )}
       </div>

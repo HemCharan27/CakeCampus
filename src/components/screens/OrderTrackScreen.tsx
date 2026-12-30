@@ -127,19 +127,19 @@ export const OrderTrackScreen: React.FC = () => {
   };
 
   return (
-    <div className="bg-blush md:bg-white min-h-dvh md:min-h-0">
+    <div className="min-h-dvh md:min-h-0">
       {head}
-      <div className="max-w-3xl md:max-w-7xl mx-auto px-3 sm:px-8 pt-3 pb-40 md:py-8 space-y-3">
+      <div className="max-w-3xl md:max-w-7xl mx-auto px-5 sm:px-8 pt-2 pb-40 md:py-10 space-y-4">
         {customerOrders.map(order => {
           const isOpen = selectedOrderId === order.orderId;
           const isProblem = order.status === 'CANCELLED' || order.status === 'PAYMENT_REJECTED';
           const needsPayment = order.status === 'PAYMENT_PENDING' || order.status === 'PAYMENT_REJECTED';
           return (
             <section key={order.orderId} className="panel">
-              <button onClick={() => setSelectedOrderId(isOpen ? null : order.orderId)} aria-expanded={isOpen} className="w-full p-4 text-left flex items-start gap-3 rounded-2xl">
+              <button onClick={() => setSelectedOrderId(isOpen ? null : order.orderId)} aria-expanded={isOpen} className="w-full p-5 text-left flex items-start gap-3 rounded-3xl">
                 <span className="flex-1 min-w-0">
-                  <span className={`block font-bold ${isProblem || needsPayment ? 'text-berry' : order.status === 'COMPLETED' ? '' : 'text-emerald-800'}`}>{STATUS_LABELS[order.status]}</span>
-                  <span className="block mt-0.5">{order.items.map(i => `${i.qty} × ${i.cakeNameSnapshot}`).join(', ')}</span>
+                  <span className={`block font-serif text-2xl leading-tight ${isProblem || needsPayment ? 'text-berry' : order.status === 'COMPLETED' ? '' : 'text-emerald-800'}`}>{STATUS_LABELS[order.status]}</span>
+                  <span className="block mt-1.5">{order.items.map(i => `${i.qty} × ${i.cakeNameSnapshot}`).join(', ')}</span>
                   <span className="block text-sm text-muted mt-0.5">Collect {pickupDay(order.pickupDate)}</span>
                 </span>
                 <span className="font-bold">₹{order.totalAmount}</span>
@@ -147,7 +147,7 @@ export const OrderTrackScreen: React.FC = () => {
               </button>
 
               {isOpen && (
-                <div className="px-4 pb-4 grid md:grid-cols-2 gap-5 md:gap-10">
+                <div className="px-5 pb-5 grid md:grid-cols-2 gap-5 md:gap-10">
                   <div className="space-y-4 border-t border-line pt-4">
                     {isProblem ? (
                       <div className="notice-error">{order.status === 'CANCELLED'

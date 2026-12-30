@@ -675,8 +675,8 @@ export const AdminScreen: React.FC = () => {
       <main className="min-h-dvh bg-blush flex flex-col items-center justify-center p-4">
         <form onSubmit={handleLoginSubmit} className="panel w-full max-w-sm p-5 sm:p-7 space-y-4">
           <div>
-            <p className="font-serif text-2xl text-berry">CakeCampus</p>
-            <h1 className="text-xl font-bold mt-1">Admin sign in</h1>
+            <p className="text-berry font-semibold">CakeCampus</p>
+            <h1 className="font-serif text-3xl mt-1">Admin sign in</h1>
           </div>
           {loginError && <p role="alert" className="notice-error">{loginError}</p>}
           <label className="block"><span className="label">Email</span>
@@ -715,7 +715,7 @@ export const AdminScreen: React.FC = () => {
       <input type="search" placeholder={label} value={value} onChange={(e) => onChange(e.target.value)} maxLength={200} className="field pl-12!" />
     </label>
   );
-  const chip = (active: boolean) => `min-h-11 px-4 rounded-xl border whitespace-nowrap font-semibold ${active ? 'bg-ink border-ink text-white' : 'bg-white border-ink/25 hover:border-ink'}`;
+  const chip = (active: boolean) => `min-h-11 px-4 rounded-full border whitespace-nowrap font-semibold ${active ? 'bg-cream border-transparent text-berry-deep' : 'bg-white border-ink/25 hover:border-ink'}`;
 
   // Sizes, flavours, toppings and extras are all a name and an amount
   const optionRows = (field: 'weights' | 'flavours' | 'toppings' | 'addOns', title: string, addLabel: string, placeholder: string) => {
@@ -727,7 +727,7 @@ export const AdminScreen: React.FC = () => {
     return (
       <fieldset className="border-t border-line pt-5">
         <legend className="sr-only">{title}</legend>
-        <h3 aria-hidden className="font-bold text-lg mb-2">{title}</h3>
+        <h3 aria-hidden className="font-serif text-xl mb-2">{title}</h3>
         <div className="space-y-2">
           {rows.map((row, idx) => (
             <div key={idx} className="flex items-center gap-2">
@@ -781,7 +781,7 @@ export const AdminScreen: React.FC = () => {
 
         <div className="mt-auto border-t border-line pt-3 flex items-center gap-3">
           {order.payment?.screenshotUrl && (
-            <a href={order.payment.screenshotUrl} target="_blank" rel="noopener noreferrer" aria-label="Open the payment screenshot"><img src={order.payment.screenshotUrl} alt="Payment screenshot" className="w-14 h-14 object-cover rounded-lg border border-line" /></a>
+            <a href={order.payment.screenshotUrl} target="_blank" rel="noopener noreferrer" aria-label="Open the payment screenshot"><img src={order.payment.screenshotUrl} alt="Payment screenshot" className="w-14 h-14 object-cover rounded-xl border border-line" /></a>
           )}
           <p className="flex-1 min-w-0"><span className="block text-xl font-bold">₹{order.totalAmount}</span>
             <span className="block text-sm text-muted wrap-anywhere">{order.payment?.utr ? <>UPI reference <strong className="text-ink">{order.payment.utr}</strong></> : order.payment?.method === 'RAZORPAY' ? 'Razorpay' : 'No payment details yet'}</span></p>
@@ -815,24 +815,24 @@ export const AdminScreen: React.FC = () => {
   };
 
   return (
-    <div className="min-h-dvh bg-blush lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
+    <div className="min-h-dvh bg-white lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
       {/* Phones: a bar at the top and tabs at the bottom. Computers: everything in the sidebar. */}
-      <header className="sticky top-0 z-30 lg:h-dvh bg-ink text-white flex lg:flex-col items-center lg:items-stretch px-4 lg:p-4 h-14 lg:gap-6">
-        <p className="flex-1 lg:flex-none lg:px-3 lg:pt-2"><span className="font-serif text-xl lg:text-2xl">CakeCampus</span> <span className="lg:block lg:text-sm text-white/80">admin</span></p>
-        <nav aria-label="Admin" className="fixed lg:static bottom-0 inset-x-0 grid grid-cols-4 lg:grid-cols-1 lg:gap-1 bg-ink pb-[env(safe-area-inset-bottom)] lg:pb-0">
+      <header className="sticky top-0 z-30 lg:h-dvh bg-white lg:bg-blush flex lg:flex-col items-center lg:items-stretch px-4 lg:p-4 h-14 lg:gap-6">
+        <p className="flex-1 lg:flex-none lg:px-3 lg:pt-2"><span className="font-serif text-xl lg:text-2xl">CakeCampus</span> <span className="lg:block lg:text-sm text-muted">admin</span></p>
+        <nav aria-label="Admin" className="fixed lg:static bottom-0 inset-x-0 grid grid-cols-4 lg:grid-cols-1 lg:gap-1 bg-white border-t border-line lg:border-0 lg:bg-transparent pb-[env(safe-area-inset-bottom)] lg:pb-0">
           {tabs.map(({ key, label, icon: Icon }) => (
             <button key={key} onClick={() => { setActiveTab(key); window.scrollTo(0, 0); }} aria-current={activeTab === key ? 'page' : undefined}
-              className={`h-16 lg:h-12 lg:px-3 flex flex-col lg:flex-row items-center justify-center lg:justify-start gap-1 lg:gap-3 text-xs lg:text-base font-semibold lg:rounded-xl focus-visible:outline-white! focus-visible:-outline-offset-2! ${activeTab === key ? 'bg-berry' : 'text-white/80 hover:text-white'}`}>
+              className={`h-16 lg:h-12 lg:px-3 flex flex-col lg:flex-row items-center justify-center lg:justify-start gap-1 lg:gap-3 text-xs lg:text-base font-semibold lg:rounded-full lg:px-4! focus-visible:-outline-offset-2! ${activeTab === key ? 'text-berry lg:bg-cream' : 'text-muted hover:text-ink'}`}>
               <Icon className="w-5 h-5" />{label}
             </button>
           ))}
         </nav>
         <div className="hidden lg:block mt-auto">
-          <p className="px-3 mb-2 text-sm text-white/80 truncate" title={adminUser.email}>{adminUser.email}</p>
-          {actions.map(({ label, icon: Icon, onClick }) => <button key={label} onClick={onClick} className="w-full h-11 px-3 rounded-xl flex items-center gap-3 text-white/80 hover:text-white hover:bg-white/10 focus-visible:outline-white!"><Icon className="w-5 h-5" />{label}</button>)}
+          <p className="px-3 mb-2 text-sm text-muted truncate" title={adminUser.email}>{adminUser.email}</p>
+          {actions.map(({ label, icon: Icon, onClick }) => <button key={label} onClick={onClick} className="w-full h-11 px-3 rounded-full flex items-center gap-3 text-muted hover:text-ink hover:bg-cream"><Icon className="w-5 h-5" />{label}</button>)}
         </div>
         <details className="lg:hidden relative" onClick={e => { if ((e.target as HTMLElement).closest('[data-close]')) e.currentTarget.open = false; }}>
-          <summary aria-label="More" className="w-11 h-11 -mr-3 flex items-center justify-center list-none [&::-webkit-details-marker]:hidden focus-visible:outline-white!"><MoreVertical className="w-5 h-5" /></summary>
+          <summary aria-label="More" className="w-11 h-11 -mr-3 flex items-center justify-center list-none [&::-webkit-details-marker]:hidden"><MoreVertical className="w-5 h-5" /></summary>
           <div className="absolute right-0 top-full w-60 panel p-2 shadow-xl text-ink">
             <p className="px-3 py-2 text-sm text-muted truncate">{adminUser.email}</p>
             {actions.map(({ label, icon: Icon, onClick }) => <button key={label} data-close onClick={onClick} className="w-full h-11 px-3 rounded-xl flex items-center gap-3 hover:bg-blush"><Icon className="w-5 h-5 text-muted" />{label}</button>)}
@@ -840,9 +840,9 @@ export const AdminScreen: React.FC = () => {
         </details>
       </header>
 
-      <main className="w-full max-w-6xl p-3 sm:p-6 pb-28 lg:pb-10 space-y-4">
+      <main className="w-full max-w-6xl p-4 sm:p-8 pb-28 lg:pb-10 space-y-4">
         <div className="flex items-center gap-2 min-h-12">
-          <h1 className="flex-1 text-2xl font-bold">{tabs.find(t => t.key === activeTab)!.label}</h1>
+          <h1 className="flex-1 font-serif text-3xl md:text-4xl">{tabs.find(t => t.key === activeTab)!.label}</h1>
           <button onClick={() => { fetchOrders(); fetchCakes(true); fetchPaymentConfig(); }} disabled={isLoadingOrders} aria-label="Refresh" title="Refresh" className="icon-btn bg-white border border-ink/25"><RefreshCw className={`w-5 h-5 ${isLoadingOrders ? 'animate-spin' : ''}`} /></button>
           {activeTab === 'cakes' && <button onClick={() => handleOpenEdit(blankItem(catalogFilter === 'biscuit' ? 'biscuit' : 'cake'))} className="btn-primary px-4!"><Plus className="w-5 h-5" />Add New Item</button>}
         </div>
@@ -865,7 +865,7 @@ export const AdminScreen: React.FC = () => {
 
         {activeTab === 'orders' ? (
           <>
-            <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-3 px-3 sm:mx-0 sm:px-0 sm:flex-wrap py-1" role="group" aria-label="Order status">
+            <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap py-1" role="group" aria-label="Order status">
               {[{ key: 'ALL', label: 'All' }, ...ALL_STATUSES].map(s => <button key={s.key} onClick={() => setFilterStatus(s.key)} aria-pressed={filterStatus === s.key} className={chip(filterStatus === s.key)}>{s.label}</button>)}
             </div>
             <div className="flex flex-col sm:flex-row gap-2">
@@ -909,8 +909,8 @@ export const AdminScreen: React.FC = () => {
                 .map(cake => {
                   const id = (cake.id || cake._id)!;
                   return (
-                    <li key={id} className="p-3 sm:p-4 grid grid-cols-[5rem_1fr] sm:grid-cols-[5rem_1fr_auto] gap-x-3.5 gap-y-2 items-center">
-                      <label className="relative w-20 h-20 rounded-xl overflow-hidden bg-blush cursor-pointer focus-within:ring-2 focus-within:ring-berry" title="Change photo">
+                    <li key={id} className="p-3 sm:p-4 grid grid-cols-[6rem_1fr] sm:grid-cols-[6rem_1fr_auto] gap-x-3.5 gap-y-2 items-center">
+                      <label className="relative w-24 h-24 rounded-2xl overflow-hidden bg-blush cursor-pointer focus-within:ring-2 focus-within:ring-berry" title="Change photo">
                         <img src={cake.images[0]} alt="" className={`w-full h-full object-cover ${cake.isAvailable ? '' : 'grayscale opacity-60'}`} />
                         <span className="absolute inset-x-0 bottom-0 bg-ink/85 text-white text-xs font-semibold py-1 flex items-center justify-center gap-1">
                           {photoSavingId === id ? <Loader2 className="w-3 h-3 animate-spin" /> : <ImagePlus className="w-3 h-3" />}{photoSavingId === id ? 'Saving' : 'Change'}
@@ -918,12 +918,12 @@ export const AdminScreen: React.FC = () => {
                         <input type="file" accept="image/jpeg,image/png,image/webp" aria-label={`Change photo of ${cake.name}`} disabled={photoSavingId !== null} onChange={(e) => handleChangeCover(cake, e.target)} className="sr-only" />
                       </label>
                       <div className="min-w-0">
-                        <h3 className="font-semibold leading-snug">{cake.name}</h3>
+                        <h3 className="font-serif text-xl leading-tight">{cake.name}</h3>
                         <p className="flex flex-wrap items-center gap-x-3 text-sm text-muted"><DietaryBadge dietary={cake.dietary} />{cake.itemType === 'biscuit' ? 'Biscuit' : 'Cake'}, {cake.category || 'no category'}</p>
                         <p className="text-sm mt-0.5">{cake.weights.map(w => `${w.key} ₹${w.price}`).join(', ')}</p>
                       </div>
                       <div className="col-span-2 sm:col-span-1 flex items-center gap-2">
-                        <button onClick={() => handleToggleAvailability(id, cake.isAvailable)} aria-pressed={cake.isAvailable} aria-label={`${cake.name} is ${cake.isAvailable ? 'on the menu. Hide it' : 'hidden. Show it'}`} className={`min-h-11 px-3 flex-1 sm:w-28 rounded-xl border font-semibold inline-flex items-center justify-center gap-1.5 ${cake.isAvailable ? 'bg-emerald-50 text-emerald-900 border-emerald-700/40' : 'bg-white text-muted border-ink/25'}`}>
+                        <button onClick={() => handleToggleAvailability(id, cake.isAvailable)} aria-pressed={cake.isAvailable} aria-label={`${cake.name} is ${cake.isAvailable ? 'on the menu. Hide it' : 'hidden. Show it'}`} className={`min-h-11 px-3 flex-1 sm:w-28 rounded-full border font-semibold inline-flex items-center justify-center gap-1.5 ${cake.isAvailable ? 'bg-emerald-50 text-emerald-900 border-emerald-700/30' : 'bg-white text-muted border-ink/25'}`}>
                           {cake.isAvailable ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}{cake.isAvailable ? 'Visible' : 'Hidden'}
                         </button>
                         <button onClick={() => handleOpenEdit(cake)} aria-label={`Edit ${cake.name}`} className="btn-line min-h-11! flex-1 sm:flex-none">Edit</button>
@@ -937,7 +937,7 @@ export const AdminScreen: React.FC = () => {
             {editingCake && (
               <dialog ref={el => { if (el && !el.open) el.showModal(); }} onClose={() => setEditingCake(null)} aria-labelledby="item-title" className="sheet sm:max-w-3xl! open:flex flex-col max-h-[96dvh]! p-0">
                 <div className="px-4 sm:px-6 py-3 border-b border-line flex items-center justify-between gap-3">
-                  <h2 id="item-title" className="text-xl font-bold truncate">{isNewItem ? 'Add a new item' : `Edit ${editingCake.name}`}</h2>
+                  <h2 id="item-title" className="font-serif text-2xl truncate">{isNewItem ? 'Add a new item' : `Edit ${editingCake.name}`}</h2>
                   <button type="button" aria-label="Close" onClick={() => setEditingCake(null)} className="icon-btn -mr-2"><X className="w-5 h-5" /></button>
                 </div>
 
@@ -979,7 +979,7 @@ export const AdminScreen: React.FC = () => {
                     </div>
 
                     <section className="border-t border-line pt-5">
-                      <h3 className="font-bold text-lg">Photos</h3>
+                      <h3 className="font-serif text-xl">Photos</h3>
                       <p className="text-sm text-muted mb-3">The cover photo is the one customers see on the menu. {isNewItem ? 'Without a photo, a sample one is shown.' : 'Press Save changes when you’re done.'}</p>
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         {editingCake.images.map((imgUrl, idx) => (
@@ -1030,7 +1030,7 @@ export const AdminScreen: React.FC = () => {
                     </label>
 
                     <section className="border-t border-line pt-5">
-                      <h3 className="font-bold text-lg mb-3">Preview: how customers will see it</h3>
+                      <h3 className="font-serif text-xl mb-3">Preview: how customers will see it</h3>
                       <div inert className="w-72 max-w-full">
                         <CakeCard item={{
                           ...editingCake,
@@ -1057,7 +1057,7 @@ export const AdminScreen: React.FC = () => {
         ) : activeTab === 'colleges' ? (
           <div className="grid lg:grid-cols-[20rem_1fr] gap-4 items-start">
             <form onSubmit={handleAddCollege} className="panel p-4 space-y-4">
-              <h2 className="font-bold text-lg">Add a campus</h2>
+              <h2 className="font-serif text-2xl">Add a campus</h2>
               {([
                 ['College name', newCollegeName, setNewCollegeName, 150, 'IIT Bombay'],
                 ['Short code, no spaces', newCollegeCode, setNewCollegeCode, 20, 'IITB'],
@@ -1094,7 +1094,7 @@ export const AdminScreen: React.FC = () => {
         ) : (
           <div className="grid lg:grid-cols-2 gap-4 items-start">
             <section className="panel p-4 sm:p-5">
-              <h2 className="font-bold text-lg">The QR code customers scan</h2>
+              <h2 className="font-serif text-2xl">The QR code customers scan</h2>
               <p className="text-sm text-muted">{customUpiQrUrl ? 'Your own uploaded picture.' : 'Made automatically from your UPI ID.'}</p>
               <img src={customUpiQrUrl || dynamicQrPreview || `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=upi://pay?pa=${encodeURIComponent(campusUpiId)}`} alt={`QR code that pays ${campusUpiId}`} className="w-52 h-52 object-contain mx-auto my-4" />
               <p className="text-center mb-4"><span className="block font-semibold">{campusUpiPayeeName}</span><span className="text-muted wrap-anywhere">{campusUpiId}</span></p>
@@ -1110,7 +1110,7 @@ export const AdminScreen: React.FC = () => {
 
             <div className="space-y-4">
               <form onSubmit={handleSavePaymentSettings} className="panel p-4 sm:p-5 space-y-4">
-                <h2 className="font-bold text-lg">UPI account</h2>
+                <h2 className="font-serif text-2xl">UPI account</h2>
                 <label className="block"><span className="label">UPI ID that receives the money</span>
                   <input type="text" placeholder="name@bank" value={campusUpiId} onChange={(e) => setCampusUpiId(e.target.value)} maxLength={100} className="field" required />
                 </label>

@@ -116,9 +116,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
 
   return (
     <dialog ref={el => { if (el && !el.open) el.showModal(); }} onClose={onClose} onClick={e => { if (e.target === e.currentTarget) onClose(); }} aria-labelledby="auth-title" className="sheet">
-      <div className="p-4 sm:p-6 space-y-4">
+      <div className="p-5 sm:p-7 space-y-5">
         <div className="flex items-center justify-between">
-          <h2 id="auth-title" className="text-xl font-bold">{mode === 'register' ? 'Create your account' : 'Sign in to CakeCampus'}</h2>
+          <h2 id="auth-title" className="font-serif text-2xl">{mode === 'register' ? 'Create your account' : 'Sign in to CakeCampus'}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="icon-btn -mr-2"><X className="w-5 h-5" /></button>
         </div>
 
@@ -147,9 +147,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, initialMo
           Continue with Google
         </button>
 
-        <div role="group" aria-label="New or returning" className="grid grid-cols-2 p-1 rounded-xl bg-cream">
+        <div role="group" aria-label="New or returning" className="grid grid-cols-2 p-1 rounded-full bg-cream">
           {([['login', 'Sign in'], ['register', 'New account']] as const).map(([m, label]) => (
-            <button key={m} type="button" onClick={() => { setMode(m); setErrorMessage(null); }} aria-pressed={(mode === 'register') === (m === 'register')} className={`min-h-11 rounded-lg font-semibold ${(mode === 'register') === (m === 'register') ? 'bg-white text-berry shadow-sm' : 'text-cocoa'}`}>{label}</button>
+            <button key={m} type="button" onClick={() => { setMode(m); setErrorMessage(null); }} aria-pressed={(mode === 'register') === (m === 'register')} className={`min-h-11 rounded-full font-semibold ${(mode === 'register') === (m === 'register') ? 'bg-white text-berry shadow-sm' : 'text-cocoa'}`}>{label}</button>
           ))}
         </div>
 
