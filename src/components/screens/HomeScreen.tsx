@@ -2,6 +2,7 @@ import React from 'react';
 import { useApp } from '../../context/AppContext';
 import { ArrowRight } from 'lucide-react';
 import { CakeCard } from '../common/CakeCard';
+import { MenuStatus } from '../common/MenuStatus';
 
 export const HomeScreen: React.FC = () => {
   const { setCurrentScreen, cakes: allCakes, selectedCollege, setCatalogSection, setSelectedCategory, setSearchQuery } = useApp();
@@ -44,14 +45,15 @@ export const HomeScreen: React.FC = () => {
       <section className="page">
         <div className="flex items-end justify-between gap-4 mb-8">
           <h2 className="font-serif text-3xl sm:text-4xl">Campus favourites</h2>
-          <button onClick={() => openMenu()} className="font-semibold text-berry hover:underline underline-offset-4 whitespace-nowrap">All {cakes.length} items</button>
+          <button onClick={() => openMenu()} className="font-semibold text-berry hover:underline underline-offset-4 whitespace-nowrap">{cakes.length ? `All ${cakes.length} items` : 'See all'}</button>
         </div>
+        {cakes.length === 0 && <MenuStatus />}
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-7 gap-y-12">
           {cakes.slice(0, 6).map(item => <CakeCard key={item.id || item._id} item={item} />)}
         </div>
       </section>
 
-      <section className="bg-blush">
+      {cakes.length > 0 && <section className="bg-blush">
         <div className="page">
           <h2 className="font-serif text-3xl sm:text-4xl mb-8">Find your kind of cake</h2>
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
@@ -67,7 +69,7 @@ export const HomeScreen: React.FC = () => {
             ))}
           </div>
         </div>
-      </section>
+      </section>}
 
       <section className="page">
         <h2 className="font-serif text-3xl sm:text-4xl mb-10">How it works</h2>

@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { CakeItem, CartItem, OrderData, ScreenType, AdminUser, CustomerUser, CollegeItem } from '../types';
-import { INITIAL_CAKES } from '../server/seedData';
 import { onAuthStateChanged, signOut as firebaseSignOut } from 'firebase/auth';
 import { auth as firebaseAuth } from '../firebase';
 import { API_BASE, formatApiError } from '../config';
@@ -106,9 +105,10 @@ const getInitialScreen = (): ScreenType => {
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentScreen, setCurrentScreenState] = useState<ScreenType>(getInitialScreen());
-  const [cakes, setCakes] = useState<CakeItem[]>(INITIAL_CAKES as CakeItem[]);
-  const [isLoadingCakes, setIsLoadingCakes] = useState(false);
-  const [selectedCake, setSelectedCake] = useState<CakeItem | null>(INITIAL_CAKES[0] as CakeItem);
+  // Starts empty: showing built-in items here would bring back photos and prices the admin has replaced
+  const [cakes, setCakes] = useState<CakeItem[]>([]);
+  const [isLoadingCakes, setIsLoadingCakes] = useState(true);
+  const [selectedCake, setSelectedCake] = useState<CakeItem | null>(null);
   
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -289,7 +289,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       }
     } catch (err) {
-      console.warn('Failed to fetch cakes from API, using defaults:', err);
+      console.warn('Failed to fetch cakes from API:', err);
     } finally {
       setIsLoadingCakes(false);
     }

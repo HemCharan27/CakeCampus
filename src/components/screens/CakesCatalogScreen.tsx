@@ -2,10 +2,11 @@ import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { Search } from 'lucide-react';
 import { CakeCard } from '../common/CakeCard';
+import { MenuStatus } from '../common/MenuStatus';
 import { orderDeadline } from '../../config';
 
 export const CakesCatalogScreen: React.FC = () => {
-  const { cakes: allCakes, catalogSection, setCatalogSection, isLoadingCakes, searchQuery, setSearchQuery, selectedCategory, setSelectedCategory } = useApp();
+  const { cakes: allCakes, catalogSection, setCatalogSection, searchQuery, setSearchQuery, selectedCategory, setSelectedCategory } = useApp();
   const [dietaryFilter, setDietaryFilter] = useState<'all' | 'eggless' | 'egg'>('all');
 
   // The admin screen loads hidden items into the same list
@@ -63,8 +64,8 @@ export const CakesCatalogScreen: React.FC = () => {
         </select>
       </div>
 
-      {isLoadingCakes && cakes.length === 0 ? (
-        <p className="py-24 text-center text-muted">Loading the menu…</p>
+      {cakes.length === 0 ? (
+        <MenuStatus />
       ) : items.length === 0 ? (
         <div className="py-20 text-center space-y-5">
           <p className="font-serif text-2xl">Nothing matches those filters</p>
