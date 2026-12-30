@@ -98,7 +98,7 @@ The site and the API deploy together: `vercel.json` sends `/api/*` to the Expres
 
 - `MONGODB_URI` (required; in Atlas, Network Access must allow `0.0.0.0/0`)
 - `JWT_SECRET` (required; a long random value)
-- `ADMIN_DEFAULT_PASSWORD` (password for the first admin account on a new database)
+- `ADMIN_DEFAULT_PASSWORD` (password for the first admin account on a new database; change it later with **Change password** on the admin page)
 - `VITE_FIREBASE_*` (all values from the Firebase console; also used to verify Google Sign-In)
 - `RESEND_API_KEY`, `MAIL_FROM`, `OWNER_EMAIL` (order emails)
 - `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` (automatic payments, see below)

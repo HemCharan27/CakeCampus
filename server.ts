@@ -23,6 +23,7 @@ import {
   deleteOrdersInDb,
   updateOrderStatusInDb,
   findAdminByEmail,
+  updateAdminPassword,
   getAdminById,
   findUserByEmail,
   findUserById,
@@ -135,6 +136,27 @@ const generateOrderId = (): string => {
   return `CC-${crypto.randomInt(100000, 1000000)}`;
 };
 
+// Ties a session to the password it was opened with, so changing the password signs out every other device
+const passwordStamp = (admin: AdminDocument) =>
+  crypto.createHash('sha256').update(admin.passwordHash).digest('hex').slice(0, 16);
+
+const startAdminSession = (res: express.Response, admin: AdminDocument): string => {
+  const token = jwt.sign(
+    { adminId: admin.id || admin._id, email: admin.email, role: admin.role, pw: passwordStamp(admin) },
+    JWT_SECRET,
+    { expiresIn: '7d' }
+  );
+
+  // Set secure HTTP-only cookie
+  res.cookie('admin_token', token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
+  });
+  return token;
+};
+
 // Authentication Middleware for Admin
 const requireAdminAuth = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
   let token = req.cookies?.admin_token;
@@ -169,6 +191,9 @@ const requireAdminAuth = async (req: express.Request, res: express.Response, nex
     const admin = await getAdminById(decoded.adminId) || await findAdminByEmail(decoded.email);
     if (!admin) {
       return res.status(401).json({ error: 'Unauthorized: Admin account no longer exists.' });
+    }
+    if (decoded.pw !== passwordStamp(admin)) {
+      return res.status(401).json({ error: 'Your session has ended. Please log in again.' });
     }
     req.admin = admin;
     next();
@@ -573,19 +598,7 @@ app.post('/api/admin/login', async (req, res) => {
       return res.status(401).json({ error: 'Invalid admin email or password.' });
     }
 
-    const token = jwt.sign(
-      { adminId: admin.id || admin._id, email: admin.email, role: admin.role },
-      JWT_SECRET,
-      { expiresIn: '7d' }
-    );
-
-    // Set secure HTTP-only cookie
-    res.cookie('admin_token', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
-    });
+    const token = startAdminSession(res, admin);
 
     res.json({
       success: true,
@@ -610,6 +623,29 @@ app.post('/api/admin/logout', (_req, res) => {
 });
 
 // Admin Profile Check
+app.post('/api/admin/change-password', requireAdminAuth, rateLimit(60_000, 10), async (req, res) => {
+  try {
+    const admin = req.admin!;
+    const currentV = validatePassword(req.body?.currentPassword, 'Current password');
+    if (!currentV.valid) return res.status(400).json({ error: getError(currentV) });
+    const newV = validatePassword(req.body?.newPassword, 'New password');
+    if (!newV.valid) return res.status(400).json({ error: getError(newV) });
+    if (newV.value.length < 8) return res.status(400).json({ error: 'New password must be at least 8 characters.' });
+    // 400, not 401: a mistyped password shouldn't sign the admin out
+    if (!await bcrypt.compare(currentV.value, admin.passwordHash)) {
+      return res.status(400).json({ error: 'Current password is incorrect.' });
+    }
+    if (newV.value === currentV.value) return res.status(400).json({ error: 'Choose a password different from the current one.' });
+
+    const updated = await updateAdminPassword(String(admin.id || admin._id), newV.value);
+    if (!updated) return res.status(404).json({ error: 'Admin account not found.' });
+    res.json({ success: true, token: startAdminSession(res, updated) });
+  } catch (err: any) {
+    console.error('Admin password change error:', err);
+    res.status(500).json({ error: 'The password was not changed. Please try again.' });
+  }
+});
+
 app.get('/api/admin/me', requireAdminAuth, (req, res) => {
   const admin = req.admin!;
   res.json({

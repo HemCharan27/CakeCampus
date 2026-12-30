@@ -46,6 +46,7 @@ interface AppContextType {
   adminToken: string | null;
   adminUser: AdminUser | null;
   loginAdmin: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  changeAdminPassword: (currentPassword: string, newPassword: string) => Promise<{ success: boolean; error?: string }>;
   logoutAdmin: () => Promise<void>;
   checkAdminAuth: () => Promise<boolean>;
 
@@ -413,6 +414,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const changeAdminPassword = async (currentPassword: string, newPassword: string): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/change-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${adminToken}` },
+        body: JSON.stringify({ currentPassword, newPassword })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        return { success: false, error: data.error || 'The password was not changed.' };
+      }
+      setAdminToken(data.token); // the old session ended with the old password
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: formatApiError(err, 'Could not reach the server. Please try again.') };
+    }
+  };
+
   const logoutAdmin = async () => {
     try {
       await fetch(`${API_BASE}/api/admin/logout`, { method: 'POST' });
@@ -749,6 +768,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         adminToken,
         adminUser,
         loginAdmin,
+        changeAdminPassword,
         logoutAdmin,
         checkAdminAuth,
         customerToken,
