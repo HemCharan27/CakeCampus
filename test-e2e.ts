@@ -13,7 +13,7 @@ delete process.env.ADMIN_DEFAULT_PASSWORD;
 Object.assign(process.env, { RAZORPAY_KEY_ID: 'rzp_test_x', RAZORPAY_KEY_SECRET: 'x', WHATSAPP_TOKEN: 'x', WHATSAPP_PHONE_NUMBER_ID: '1', ADMIN_WHATSAPP_NUMBER: '919000000000' });
 const { checkPickupCutoff, paymentClosedReason, validateAndCalculateOrder } = await import('./src/server/pricingAndCutoff');
 const {
-  getCakes, saveOrder, findOrdersForTracking, updateOrderStatusInDb, findAdminByEmail, getAdminById,
+  getCakes, saveOrder, findOrdersForTracking, updateOrderStatusInDb, findAdminByEmail, getAdminById, updateAdminPassword,
   createCakeInDb, updateCakeInDb, deleteCakeInDb, createCustomerUser, createOrUpdateGoogleUser,
   getOrdersForCustomer, getColleges, createCollegeInDb, deleteCollegeInDb, updateUserProfile, saveImage, getImage
 } = await import('./src/server/models');
@@ -137,6 +137,11 @@ async function runTests() {
   const token = jwt.sign({ adminId: admin!.id || admin!._id, email: admin!.email }, JWT_SECRET, { expiresIn: '1h' });
   const decoded: any = jwt.verify(token, JWT_SECRET);
   assert(decoded.email === 'admin@cakecampus.edu', `JWT session token generated and decoded successfully`);
+
+  await updateAdminPassword(String(admin!.id || admin!._id), 'NewSecret#2026');
+  const changedAdmin = await findAdminByEmail('admin@cakecampus.edu');
+  assert(await bcrypt.compare('NewSecret#2026', changedAdmin!.passwordHash), `Admin password change is saved`);
+  assert(!await bcrypt.compare('Admin@123', changedAdmin!.passwordHash), `Old admin password stops working`);
 
   // --- 5. Test Order Lifecycle & Status Transitions ---
   console.log('\n--- 5. Testing Order Lifecycle & Status ---');

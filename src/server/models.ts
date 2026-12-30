@@ -1013,6 +1013,22 @@ export const createCustomerUser = async (data: {
   return newUser;
 };
 
+export const updateAdminPassword = async (id: string, newPassword: string): Promise<AdminDocument | null> => {
+  const passwordHash = await bcrypt.hash(newPassword, 10);
+  if (isMongoConnected) {
+    // Errors are thrown: saving to a local file instead would report a change that never happened
+    const admin = await AdminModel.findByIdAndUpdate(id, { $set: { passwordHash } }, { new: true }).lean();
+    return admin ? { ...admin, _id: String(admin._id), id: String(admin._id) } as AdminDocument : null;
+  }
+  await ensureLocalSeed();
+  const admins: AdminDocument[] = JSON.parse(fs.readFileSync(adminsFile, 'utf8'));
+  const admin = admins.find(a => a.id === id || a._id === id);
+  if (!admin) return null;
+  admin.passwordHash = passwordHash;
+  fs.writeFileSync(adminsFile, JSON.stringify(admins, null, 2));
+  return admin;
+};
+
 export const updateUserPassword = async (userId: string, newPassword: string): Promise<boolean> => {
   const passwordHash = await bcrypt.hash(newPassword.trim(), 10);
   if (isMongoConnected) {

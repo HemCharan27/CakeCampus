@@ -41,6 +41,7 @@ import { CanonicalOrderStatus, OrderData, CakeItem } from '../../types';
 import { API_BASE } from '../../config';
 import { DietaryBadge } from '../common/DietaryBadge';
 import { CakeCard } from '../common/CakeCard';
+import { ChangePasswordDialog } from '../common/ChangePasswordDialog';
 
 const newItemSizes = (type: 'cake' | 'biscuit') =>
   (type === 'biscuit' ? ['250g Pack', '500g Pack', '1kg Box'] : ['0.5kg', '1kg', '2kg']).map(key => ({ key, price: 0 }));
@@ -155,6 +156,8 @@ export const AdminScreen: React.FC = () => {
   const [filterDate, setFilterDate] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
   
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+
   // Settings state
   const [deliveryCharge, setDeliveryCharge] = useState<number>(50);
   const [isUpdatingSettings, setIsUpdatingSettings] = useState(false);
@@ -884,6 +887,14 @@ export const AdminScreen: React.FC = () => {
               <RefreshCw className={`w-4 h-4 ${isLoadingOrders ? 'animate-spin' : ''}`} />
             </button>
 
+            <button
+              onClick={() => setIsChangingPassword(true)}
+              className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-blush border border-line text-xs font-semibold text-muted flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Lock className="w-3.5 h-3.5 text-berry" />
+              <span>Change password</span>
+            </button>
+
             {/* Logout button */}
             <button
               onClick={logoutAdmin}
@@ -898,6 +909,17 @@ export const AdminScreen: React.FC = () => {
 
       {/* Main Admin Content Container */}
       <main className="max-w-7xl mx-auto w-full px-4 sm:px-6 py-6 pb-32 flex-1 space-y-6">
+
+      {isChangingPassword && (
+        <ChangePasswordDialog
+          onClose={() => setIsChangingPassword(false)}
+          onChanged={() => {
+            setIsChangingPassword(false);
+            setStatusNotification('Password changed. Use the new one next time you log in.');
+            setTimeout(() => setStatusNotification(null), 6000);
+          }}
+        />
+      )}
 
       {statusNotification && (
         <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center gap-2 animate-fade-in">
