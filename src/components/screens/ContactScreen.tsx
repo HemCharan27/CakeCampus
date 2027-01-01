@@ -1,23 +1,24 @@
 import React from 'react';
 import { useApp } from '../../context/AppContext';
-import { SUPPORT } from '../../config';
+import { CHARGE_LABEL, MAX_QTY, SUPPORT, formatPrice } from '../../config';
 import { Mail, Phone, MapPin, Plus } from 'lucide-react';
 import { PageHead } from '../common/PageHead';
 
 export const ContactScreen: React.FC = () => {
-  const { selectedCollege, setCurrentScreen } = useApp();
+  const { selectedCollege, setCurrentScreen, orderCharge } = useApp();
   const pickupPoint = selectedCollege.pickupPoint;
 
   const faqs = [
     ['When do I need to order?', 'By 6 PM the day before you want to collect it. After 6 PM, the earliest pickup date moves one day later.'],
-    ['How do I pay?', 'By UPI, using the QR code or your UPI app at checkout. Then enter the UPI reference number (UTR) and upload a screenshot of the payment. We check both before confirming your order.'],
-    ['My payment was rejected. What now?', 'Open My orders, choose the order and press Send payment details again to send the correct reference number and screenshot. If the money has already left your account, don’t pay again.'],
+    ['How do I pay?', 'Online, when you place your order. Use any UPI app, a card or net banking. Razorpay handles the payment, and your order is confirmed as soon as it reaches us.'],
+    ...(orderCharge > 0 ? [['Is there any other charge?', `Yes, one ${CHARGE_LABEL.toLowerCase()} of ${formatPrice(orderCharge)} for the whole order, however many cakes you order. You see it in your cart before you pay.`]] : []),
+    ['I paid, but my order isn’t confirmed. What now?', 'Don’t pay again. Open My orders, choose the order and press the payment button: we then check with Razorpay once more. If it still isn’t confirmed, call us with your order ID.'],
     ['Where and when do I collect my order?', `At ${pickupPoint}, between ${SUPPORT.pickupHours} on your pickup date. Bring your order ID or roll number.`],
     ['Can I have a name or message on the cake?', 'Yes. Add up to 45 characters at checkout.'],
     ['Which cakes are eggless?', 'Every item shows a green mark if it is eggless and a brown mark if it contains egg. You can also filter the menu.'],
     ['I have a food allergy. Is it safe for me?', 'Please call or email us about the ingredients before you order.'],
-    ['How many items can I order at once?', 'Up to 3 different items in one order, in any quantity.'],
-    ['Can I change or cancel an order?', 'Contact us with your order ID as early as you can, and we’ll tell you what’s possible.']
+    ['How many items can I order at once?', `Up to 3 different items in one order, and up to ${MAX_QTY} of each.`],
+    ['Can I change or cancel an order?', 'Yes. Contact us with your order ID before 6 PM the day before pickup to cancel for a full refund. After that, contact us and we’ll tell you what’s possible.']
   ];
 
   const contact = (Icon: any, title: string, text?: string) => <>
@@ -46,6 +47,7 @@ export const ContactScreen: React.FC = () => {
               <p className="pb-4 pr-9 text-muted">{a}</p>
             </details>
           ))}
+          <button onClick={() => setCurrentScreen('policies')} className="btn-line mt-8">Refunds, privacy and policies</button>
         </section>
       </div>
     </>

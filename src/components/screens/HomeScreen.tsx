@@ -4,7 +4,8 @@ import { ChevronRight, PackageCheck } from 'lucide-react';
 import { CakeCard } from '../common/CakeCard';
 import { MenuStatus } from '../common/MenuStatus';
 import { CakeItem } from '../../types';
-import { orderDeadline } from '../../config';
+import { DateTime } from 'luxon';
+import { useDeadline } from '../common/useDeadline';
 import { STATUS_LABELS } from './OrderTrackScreen';
 
 export const HomeScreen: React.FC = () => {
@@ -13,7 +14,10 @@ export const HomeScreen: React.FC = () => {
   const menu = allCakes.filter(c => c.isAvailable !== false);
   const cakes = menu.filter(c => c.itemType !== 'biscuit');
   const biscuits = menu.filter(c => c.itemType === 'biscuit');
-  const activeOrder = customerOrders.find(o => !['COMPLETED', 'CANCELLED'].includes(o.status));
+  // An order that was never paid is over once its pickup date has passed
+  const today = DateTime.now().setZone('Asia/Kolkata').toFormat('yyyy-MM-dd');
+  const activeOrder = customerOrders.find(o => !['COMPLETED', 'CANCELLED'].includes(o.status) &&
+    !(['PAYMENT_PENDING', 'PAYMENT_REJECTED'].includes(o.status) && o.pickupDate.slice(0, 10) < today));
 
   const openMenu = (section: 'cakes' | 'biscuits' = 'cakes', category = 'All') => {
     setCatalogSection(section);
@@ -29,7 +33,7 @@ export const HomeScreen: React.FC = () => {
     ...(biscuits.length ? [{ name: 'Biscuits and cookies', image: biscuits[0].images[0], open: () => openMenu('biscuits') }] : [])
   ];
 
-  const { pickupDay, timeLeft } = orderDeadline();
+  const { onPickupDay, timeLeft, headline } = useDeadline();
 
   // Phones swipe sideways through a shelf; computers show it as a row
   const shelf = (title: string, items: CakeItem[], section: 'cakes' | 'biscuits') => items.length > 0 && (
@@ -46,12 +50,12 @@ export const HomeScreen: React.FC = () => {
 
   return (
     <>
-      <section className="relative h-[33rem] max-h-[78dvh] md:h-[34rem] overflow-hidden bg-ink text-white flex flex-col justify-end">
+      <section className="relative min-h-[min(33rem,78dvh)] md:min-h-[min(34rem,78dvh)] overflow-hidden bg-ink text-white flex flex-col justify-end">
         <img src="/hero_cake.jpg" alt="A slice of chocolate strawberry cake being lifted, dripping with ganache" className="absolute inset-x-0 top-0 w-full h-[78%] md:h-full object-cover object-[72%_50%] md:object-[50%_38%]" />
-        <div className="absolute inset-0 bg-linear-to-t from-ink from-24% via-ink/45 via-48% to-ink/0 to-70% md:from-0% md:via-50% md:to-100% md:bg-linear-to-r md:from-ink/85 md:via-ink/20" />
-        <div className="relative w-full max-w-7xl mx-auto px-5 sm:px-8 pb-7 md:pb-20">
-          <h1 className="font-serif text-[2.6rem] md:text-7xl leading-[1.02] max-w-xl">Order today, celebrate tomorrow</h1>
-          <p className="mt-2.5 md:mt-4 md:text-lg text-white/90">Order in the next {timeLeft} to collect {pickupDay === 'tomorrow' ? pickupDay : `on ${pickupDay}`}.</p>
+        <div className="absolute inset-0 bg-linear-to-t from-ink from-24% via-ink/45 via-48% to-ink/0 to-70% md:from-0% md:via-50% md:to-100% md:bg-linear-to-r md:from-ink/85 md:via-ink/20 short:bg-ink/40" />
+        <div className="relative w-full max-w-7xl mx-auto px-5 sm:px-8 pt-7 pb-7 md:pb-20 short:pb-7">
+          <h1 className="font-serif text-[min(2.6rem,13vw)] md:text-7xl short:md:text-5xl leading-[1.02] max-w-xl">{headline}</h1>
+          <p className="mt-2.5 md:mt-4 md:text-lg text-white/90">Order in the next {timeLeft} to collect {onPickupDay}.</p>
           <button onClick={() => openMenu()} className="btn-primary mt-4 md:mt-6 md:min-h-14 md:px-8">See the menu</button>
         </div>
       </section>
@@ -88,7 +92,7 @@ export const HomeScreen: React.FC = () => {
           <ol className="grid md:grid-cols-3 gap-5 md:gap-10">
             {[
               ['Choose your cake', 'Pick the size, flavour, toppings and candles.'],
-              ['Pay by UPI before 6 PM', 'Then send us the reference number and a screenshot.'],
+              ['Pay online before 6 PM', 'Use any UPI app or a card. Your order is confirmed right away.'],
               ['Collect it on campus', `Show your order ID at ${pickupPoint}.`]
             ].map(([title, text], i) => (
               <li key={title} className="flex gap-4"><span className="font-serif text-3xl text-berry leading-none w-6">{i + 1}</span><div><h3 className="font-semibold">{title}</h3><p className="text-muted">{text}</p></div></li>

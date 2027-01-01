@@ -1,19 +1,23 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { CakeItem, CartItem, OrderData, ScreenType, AdminUser, CustomerUser, CollegeItem } from '../types';
 import { onAuthStateChanged, signOut as firebaseSignOut } from 'firebase/auth';
 import { auth as firebaseAuth } from '../firebase';
-import { API_BASE, COLLEGE, formatApiError } from '../config';
+import { API_BASE, COLLEGE, MAX_QTY, api, formatPrice } from '../config';
+import { addLine, checkLine } from '../cart';
 
 interface AppContextType {
   // Navigation
   currentScreen: ScreenType;
   setCurrentScreen: (screen: ScreenType) => void;
-  selectedCake: CakeItem | null;
-  setSelectedCake: (cake: CakeItem | null) => void;
+  selectedCake: CakeItem | null; // the cake in the address /cake/<id>; null while the menu loads, or if it isn't on the menu
+  openCake: (cake: CakeItem) => void;
+  paymentOrderId: string | null; // the order in the address /checkout?order=<id>
+  openPayment: (orderId: string, justOrdered?: { shownTotal: number; payment: any }) => void; // justOrdered: start paying at once
 
   // Catalog
   cakes: CakeItem[];
   isLoadingCakes: boolean;
+  cakesError: boolean; // the last try to load the menu failed
   searchQuery: string;
   setSearchQuery: (q: string) => void;
   selectedCategory: string;
@@ -29,6 +33,7 @@ interface AppContextType {
   removeFromCart: (id: string) => void;
   clearCart: () => void;
   itemsTotal: number;
+  orderCharge: number; // the charge for one order, also while the cart is empty
   deliveryCharge: number;
   grandTotal: number;
 
@@ -37,14 +42,11 @@ interface AppContextType {
   setLastCreatedOrder: (order: OrderData | null) => void;
   trackingOrderId: string;
   setTrackingOrderId: (id: string) => void;
-  resumePayment: any; // payment details of an existing order, for CheckoutScreen to open on
-  setResumePayment: (payment: any) => void;
-  trackingPhoneOrEmail: string;
-  setTrackingPhoneOrEmail: (val: string) => void;
 
   // Admin Auth
   adminToken: string | null;
   adminUser: AdminUser | null;
+  adminMustChangePassword: boolean;
   loginAdmin: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
   changeAdminPassword: (currentPassword: string, newPassword: string) => Promise<{ success: boolean; error?: string }>;
   logoutAdmin: () => Promise<void>;
@@ -61,12 +63,16 @@ interface AppContextType {
   loginWithGoogle: (idToken: string) => Promise<{ success: boolean; error?: string }>;
   registerCustomer: (data: { name: string; email: string; password: string; phone?: string; rollNumber?: string }) => Promise<{ success: boolean; error?: string }>;
   logoutCustomer: () => Promise<void>;
-  updateCustomerProfile: (updates: { name?: string; phone?: string; rollNumber?: string; password?: string }) => Promise<{ success: boolean; error?: string }>;
+  updateCustomerProfile: (updates: { name?: string; phone?: string; rollNumber?: string; password?: string; currentPassword?: string }) => Promise<{ success: boolean; error?: string }>;
   customerOrders: OrderData[];
-  fetchCustomerOrders: () => Promise<void>;
+  ordersError: boolean; // the last try to load the orders failed
+  fetchCustomerOrders: () => Promise<OrderData[] | null>; // null if they couldn't be loaded
 
   // The one college we serve, with its current pickup point
   selectedCollege: CollegeItem;
+  whatsappOn: boolean; // orders are confirmed on WhatsApp
+  payments?: 'off' | 'test' | 'live'; // 'off' pauses ordering, 'test' takes practice payments; unknown until the server answers
+  fetchConfig: () => Promise<void>; // the order charge, and whether payment works
 
   // Helpers
   formatPrice: (amount: number) => string;
@@ -80,31 +86,64 @@ const getUserCartStorageKey = (user?: CustomerUser | null): string => {
   return identifier ? `cakecampus_cart_${identifier.toLowerCase().replace(/[^a-z0-9]/g, '_')}` : 'cakecampus_cart_guest';
 };
 
+// Holds what's added in the moment before we know whose cart to open
+const GUEST_CART_KEY = 'cakecampus_cart_guest_v2';
 const LAST_ORDER_KEY = 'cakecampus_last_order_v2';
 const ADMIN_TOKEN_KEY = 'cakecampus_admin_token_v2';
 const CUSTOMER_TOKEN_KEY = 'cakecampus_customer_token_v2';
+const CUSTOMER_USER_KEY = 'cakecampus_customer_v2';
+export const CHECKOUT_KEY = 'cakecampus_checkout_v1'; // the order being placed, see CheckoutScreen
 
-const PATH_SCREENS: ScreenType[] = ['admin', 'catalog', 'cart', 'checkout', 'success', 'track', 'about', 'contact', 'cake-detail'];
-
-const getScreenFromLocation = (): ScreenType => {
-  if (typeof window === 'undefined') return 'home';
-  const path = window.location.pathname.toLowerCase();
-  const hash = window.location.hash.toLowerCase();
-  return PATH_SCREENS.find(s => path === `/${s}` || hash === `#${s}`) || 'home';
+/** Reads saved data; null if there is none, it is damaged, or the browser blocks storage */
+export const readStored = (key: string): any => {
+  try {
+    return JSON.parse(localStorage.getItem(key) || 'null');
+  } catch {
+    return null;
+  }
 };
 
-// The selected cake isn't in the URL, so a fresh load of /cake-detail can't know which cake to show
-const getInitialScreen = (): ScreenType => {
-  const screen = getScreenFromLocation();
-  return screen === 'cake-detail' ? 'catalog' : screen;
+/** Saves data, or removes it when there is none */
+export const writeStored = (key: string, value: unknown) => {
+  try {
+    if (value) localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
+    else localStorage.removeItem(key);
+  } catch (err) {
+    console.warn('Could not save on this device:', err);
+  }
 };
+
+const readToken = (key: string): string | null => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+
+const PATH_SCREENS: ScreenType[] = ['admin', 'catalog', 'cart', 'checkout', 'success', 'track', 'about', 'contact', 'policies'];
+
+/** The address decides what is shown, so refresh, back and shared links all work */
+const readAddress = (): { screen: ScreenType; cakeId: string | null; orderId: string | null } => {
+  const { pathname, hash, search } = window.location;
+  const cakeId = /^\/cake\/([^/]+)/i.exec(pathname)?.[1] || null;
+  const name = pathname.toLowerCase();
+  // /cake-detail is the old address of every cake, so it can't say which one
+  const screen = cakeId ? 'cake-detail' : name === '/cake-detail' ? 'catalog'
+    : PATH_SCREENS.find(s => name === `/${s}` || hash.toLowerCase() === `#${s}`) || 'home';
+  return { screen, cakeId, orderId: screen === 'checkout' ? new URLSearchParams(search).get('order') : null };
+};
+
+const cakeId = (cake: CakeItem) => String(cake._id || cake.id);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [currentScreen, setCurrentScreenState] = useState<ScreenType>(getInitialScreen());
+  const [address, setAddress] = useState(readAddress);
+  const currentScreen = address.screen;
   // Starts empty: showing built-in items here would bring back photos and prices the admin has replaced
   const [cakes, setCakes] = useState<CakeItem[]>([]);
   const [isLoadingCakes, setIsLoadingCakes] = useState(true);
-  const [selectedCake, setSelectedCake] = useState<CakeItem | null>(null);
+  const [cakesError, setCakesError] = useState(false);
+  const selectedCake = (address.cakeId && cakes.find(c => c._id === address.cakeId || c.id === address.cakeId)) || null;
   
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -112,152 +151,126 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [selectedCollege, setSelectedCollege] = useState<CollegeItem>(COLLEGE);
 
-  const setCurrentScreen = (screen: ScreenType) => {
-    setCurrentScreenState(screen);
-    if (typeof window !== 'undefined') {
-      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-      const targetPath = screen === 'admin' ? '/admin' : screen === 'home' ? '/' : `/${screen}`;
-      if (window.location.pathname !== targetPath) {
-        window.history.pushState({ screen }, '', targetPath);
-      }
-    }
+  const go = (path: string, state: object = {}) => {
+    if (window.location.pathname + window.location.search !== path) window.history.pushState(state, '', path);
+    setAddress(readAddress());
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  };
+
+  const openCake = (cake: CakeItem) => go(`/cake/${cakeId(cake)}`);
+  const setCurrentScreen = (screen: ScreenType) => go(screen === 'home' ? '/' : `/${screen}`);
+
+  // My orders goes in the history first, so the phone's back button also leads there and not to an emptied cart
+  const openPayment: AppContextType['openPayment'] = (orderId, state) => {
+    setTrackingOrderId(orderId); // so coming back shows this order
+    window.history.replaceState({}, '', '/track');
+    go(`/checkout?order=${encodeURIComponent(orderId)}`, state);
   };
 
   useEffect(() => {
     const handlePopState = () => {
-      if (typeof window !== 'undefined') {
-        window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-      }
-      setCurrentScreenState(getScreenFromLocation());
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      setAddress(readAddress());
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
   // Customer Auth State
-  const [customerToken, setCustomerToken] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem(CUSTOMER_TOKEN_KEY);
-    } catch {
-      return null;
-    }
-  });
-  const [customerUser, setCustomerUser] = useState<CustomerUser | null>(null);
+  const [customerToken, setCustomerToken] = useState<string | null>(() => readToken(CUSTOMER_TOKEN_KEY));
+  // Remembered on the device, so a lost connection doesn't hide the customer's cart and details
+  const [customerUser, setCustomerUser] = useState<CustomerUser | null>(() => readToken(CUSTOMER_TOKEN_KEY) ? readStored(CUSTOMER_USER_KEY) : null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register' | 'google'>('login');
   const [customerOrders, setCustomerOrders] = useState<OrderData[]>([]);
+  const [ordersError, setOrdersError] = useState(false);
 
-  // Load user-scoped Cart
-  const [cart, setCart] = useState<CartItem[]>([]);
-  // Whose cart is loaded: it's only saved under that key, so an empty starting cart never overwrites a saved one
-  const [cartKey, setCartKey] = useState('');
+  // Each account has its own cart. The saved copy is the real one: every change starts from it, so tabs can't undo each other.
+  const cartKey = customerUser ? getUserCartStorageKey(customerUser) : GUEST_CART_KEY;
+  const [savedCart, setSavedCart] = useState<CartItem[]>(() => readStored(cartKey) || []);
+  const currentCart = useRef(savedCart); // stands in when the browser blocks storage
 
-  // When customer user identity loads or switches, load their own saved cart
+  const showCart = (items: CartItem[]) => {
+    currentCart.current = items;
+    setSavedCart(items);
+  };
+  const readCart = (key = cartKey): CartItem[] => {
+    const items = readStored(key);
+    return Array.isArray(items) ? items.map((l: CartItem) => l.qty > MAX_QTY ? { ...l, qty: MAX_QTY, lineTotal: l.unitPrice * MAX_QTY } : l) : [];
+  };
+  const latestCart = () => readStored(cartKey) ? readCart() : currentCart.current;
+  const saveCart = (items: CartItem[], key = cartKey) => {
+    writeStored(key, items);
+    showCart(items);
+  };
+
   useEffect(() => {
-    const key = getUserCartStorageKey(customerUser);
-    setCartKey(key);
-    try {
-      const saved = localStorage.getItem(key);
-      setCart(saved ? JSON.parse(saved) : []);
-    } catch {
-      setCart([]);
-    }
-  }, [customerUser?.id, customerUser?.email]);
+    const items = readCart();
+    const early = cartKey === GUEST_CART_KEY ? [] : readCart(GUEST_CART_KEY);
+    if (!early.length) return showCart(items);
+    writeStored(GUEST_CART_KEY, null);
+    saveCart(early.reduce((all, line) => {
+      const added = addLine(all, line);
+      return 'cart' in added ? added.cart : all;
+    }, items));
+  }, [cartKey]);
 
-  const [lastCreatedOrder, setLastCreatedOrder] = useState<OrderData | null>(() => {
-    try {
-      const saved = localStorage.getItem(LAST_ORDER_KEY);
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
+  // Keep several open tabs in step: what one tab saves, the others show. Showing never saves, so this can't loop.
+  useEffect(() => {
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === cartKey || e.key === null) showCart(readCart());
+      if (e.key === CUSTOMER_TOKEN_KEY || e.key === null) {
+        const token = readToken(CUSTOMER_TOKEN_KEY);
+        if (token === customerToken) return;
+        const user: CustomerUser | null = token ? readStored(CUSTOMER_USER_KEY) : null;
+        if (user?.id !== customerUser?.id) forgetCustomer();
+        setCustomerUser(user);
+        setCustomerToken(token);
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, [cartKey, customerToken, customerUser?.id]);
+
+  const [lastCreatedOrder, setLastCreatedOrder] = useState<OrderData | null>(() => readStored(LAST_ORDER_KEY));
 
   const [trackingOrderId, setTrackingOrderId] = useState('');
-  const [resumePayment, setResumePayment] = useState<any>(null);
-  const [trackingPhoneOrEmail, setTrackingPhoneOrEmail] = useState('');
 
   // Admin Auth State
-  const [adminToken, setAdminToken] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem(ADMIN_TOKEN_KEY);
-    } catch {
-      return null;
-    }
-  });
+  const [adminToken, setAdminToken] = useState<string | null>(() => readToken(ADMIN_TOKEN_KEY));
   const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
+  const [adminMustChangePassword, setAdminMustChangePassword] = useState(false);
 
-  // Sync user-scoped cart to local storage
-  useEffect(() => {
-    try {
-      const key = getUserCartStorageKey(customerUser);
-      if (key === cartKey) localStorage.setItem(key, JSON.stringify(cart));
-    } catch (e) {
-      console.warn('Failed to save cart to localStorage', e);
-    }
-  }, [cart, cartKey, customerUser?.id, customerUser?.email]);
-
-  useEffect(() => {
-    try {
-      if (lastCreatedOrder) {
-        localStorage.setItem(LAST_ORDER_KEY, JSON.stringify(lastCreatedOrder));
-      }
-    } catch (e) {
-      console.warn('Failed to save order to localStorage', e);
-    }
-  }, [lastCreatedOrder]);
-
-  useEffect(() => {
-    try {
-      if (adminToken) {
-        localStorage.setItem(ADMIN_TOKEN_KEY, adminToken);
-      } else {
-        localStorage.removeItem(ADMIN_TOKEN_KEY);
-      }
-    } catch (e) {
-      console.warn('Failed to save admin token to localStorage', e);
-    }
-  }, [adminToken]);
-
-  useEffect(() => {
-    try {
-      if (customerToken) {
-        localStorage.setItem(CUSTOMER_TOKEN_KEY, customerToken);
-      } else {
-        localStorage.removeItem(CUSTOMER_TOKEN_KEY);
-      }
-    } catch (e) {
-      console.warn('Failed to save customer token to localStorage', e);
-    }
-  }, [customerToken]);
+  useEffect(() => writeStored(LAST_ORDER_KEY, lastCreatedOrder), [lastCreatedOrder]);
+  useEffect(() => writeStored(ADMIN_TOKEN_KEY, adminToken), [adminToken]);
+  useEffect(() => writeStored(CUSTOMER_USER_KEY, customerUser), [customerUser]); // before the token: other tabs read it when the token changes
+  useEffect(() => writeStored(CUSTOMER_TOKEN_KEY, customerToken), [customerToken]);
 
   // Fetch cakes catalog from API
+  const menuRequest = useRef(0); // only the newest request counts, whichever answers last
+  const withHidden = useRef(false); // the admin page loads hidden items too
   const fetchCakes = async (includeHidden = false) => {
+    withHidden.current = includeHidden;
+    const request = ++menuRequest.current;
     setIsLoadingCakes(true);
     try {
-      const res = await fetch(`${API_BASE}/api/cakes${includeHidden ? '?all=true' : ''}`);
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data)) {
-          // Uploaded photos have site-relative addresses; point them at the API
-          for (const cake of data) cake.images = cake.images.map((u: string) => u.startsWith('/') ? API_BASE + u : u);
-          setCakes(data);
-          if (!selectedCake && data.length > 0) {
-            setSelectedCake(data[0]);
-          }
-        }
-      }
+      const data: CakeItem[] = await api(`/api/cakes${includeHidden ? '?all=true' : ''}`, { token: includeHidden ? adminToken : null });
+      if (request !== menuRequest.current) return;
+      // Uploaded photos have site-relative addresses; point them at the API
+      for (const cake of data) cake.images = cake.images.map(u => u.startsWith('/') ? API_BASE + u : u);
+      setCakes(data);
+      setCakesError(false);
     } catch (err) {
       console.warn('Failed to fetch cakes from API:', err);
+      if (request === menuRequest.current) setCakesError(true);
     } finally {
-      setIsLoadingCakes(false);
+      if (request === menuRequest.current) setIsLoadingCakes(false);
     }
   };
 
   const fetchCollege = async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/colleges`);
-      const data = await res.json();
+      const data = await api('/api/colleges');
       const saved = data.colleges?.find((c: CollegeItem) => c.code === COLLEGE.code);
       if (saved) setSelectedCollege({ ...COLLEGE, pickupPoint: saved.pickupPoint });
     } catch (err) {
@@ -265,37 +278,46 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const [orderCharge, setOrderCharge] = useState(50);
+  const [whatsappOn, setWhatsappOn] = useState(false);
+  const [payments, setPayments] = useState<AppContextType['payments']>();
+  const fetchConfig = async () => {
+    try {
+      const config = await api('/api/config');
+      if (typeof config.deliveryCharge === 'number') setOrderCharge(config.deliveryCharge);
+      setWhatsappOn(Boolean(config.whatsapp));
+      setPayments(config.payments);
+    } catch (err) {
+      console.warn('Failed to fetch the order charge from API:', err);
+    }
+  };
+
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    fetchCakes();
-    fetchCollege();
+    const load = () => { fetchCakes(withHidden.current); fetchCollege(); fetchConfig(); };
+    load();
+    window.addEventListener('online', load);
+    return () => window.removeEventListener('online', load);
   }, []);
 
   // Check admin session on load
   const checkAdminAuth = async (): Promise<boolean> => {
-    const token = adminToken || localStorage.getItem(ADMIN_TOKEN_KEY);
+    const token = adminToken || readToken(ADMIN_TOKEN_KEY);
     if (!token) {
       setAdminUser(null);
       return false;
     }
     try {
-      const res = await fetch(`${API_BASE}/api/admin/me`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setAdminUser(data.admin);
-        return true;
-      }
+      const data = await api('/api/admin/me', { token });
+      setAdminUser(data.admin);
+      setAdminMustChangePassword(Boolean(data.mustChangePassword));
+      return true;
+    } catch (err: any) {
       // Only a rejected token ends the session; a server hiccup shouldn't sign anyone out
-      if (res.status === 401) {
+      if (err.status === 401) {
         setAdminToken(null);
         setAdminUser(null);
       }
-      return false;
-    } catch {
       return false;
     }
   };
@@ -307,104 +329,96 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const loginAdmin = async (email: string, password: string): Promise<{ success: boolean; error?: string }> => {
     try {
-      const res = await fetch(`${API_BASE}/api/admin/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        return { success: false, error: data.error || 'Login failed.' };
-      }
+      const data = await api('/api/admin/login', { body: { email, password } });
       setAdminToken(data.token);
       setAdminUser(data.admin);
+      setAdminMustChangePassword(Boolean(data.mustChangePassword));
       return { success: true };
     } catch (err: any) {
-      return { success: false, error: formatApiError(err, 'Admin login failed.') };
+      return { success: false, error: err.message };
     }
   };
 
   const changeAdminPassword = async (currentPassword: string, newPassword: string): Promise<{ success: boolean; error?: string }> => {
     try {
-      const res = await fetch(`${API_BASE}/api/admin/change-password`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${adminToken}` },
-        body: JSON.stringify({ currentPassword, newPassword })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        return { success: false, error: data.error || 'The password was not changed.' };
-      }
+      const data = await api('/api/admin/change-password', { token: adminToken, body: { currentPassword, newPassword } });
       setAdminToken(data.token); // the old session ended with the old password
+      setAdminMustChangePassword(false);
       return { success: true };
     } catch (err: any) {
-      return { success: false, error: formatApiError(err, 'Could not reach the server. Please try again.') };
+      return { success: false, error: err.message };
     }
   };
 
   const logoutAdmin = async () => {
-    try {
-      await fetch(`${API_BASE}/api/admin/logout`, { method: 'POST' });
-    } catch (err) {
-      console.warn('Logout network error:', err);
-    }
     setAdminToken(null);
     setAdminUser(null);
+    setAdminMustChangePassword(false);
+    await api('/api/admin/logout', { method: 'POST', token: adminToken }).catch(err => console.warn('Logout network error:', err));
   };
 
   // Customer Auth Functions
-  const fetchCustomerOrders = async () => {
-    if (!customerToken) {
-      setCustomerOrders([]);
-      return;
-    }
+  /** Removes what belongs to one customer from this device, all but their own cart */
+  const forgetCustomer = () => {
+    setCustomerToken(null);
+    setCustomerUser(null);
+    setCustomerOrders([]);
+    setOrdersError(false);
+    setLastCreatedOrder(null);
+    setTrackingOrderId('');
+    writeStored(CHECKOUT_KEY, null);
+    writeStored(GUEST_CART_KEY, null);
+  };
+
+  /** Only an answer of 401 ends a session, and only if another tab hasn't signed in again since */
+  const endSessionIf401 = (err: any, token: string) => {
+    if (err.status === 401 && (readToken(CUSTOMER_TOKEN_KEY) || token) === token) forgetCustomer();
+  };
+
+  const latestToken = useRef(customerToken);
+  latestToken.current = customerToken;
+
+  const fetchCustomerOrders = async (): Promise<OrderData[] | null> => {
+    const token = customerToken;
+    if (!token) return null;
     try {
-      const res = await fetch(`${API_BASE}/api/customer/orders`, {
-        headers: {
-          'Authorization': `Bearer ${customerToken}`
-        }
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setCustomerOrders(data.orders || []);
-      }
+      const { orders = [] } = await api('/api/customer/orders', { token });
+      if (latestToken.current !== token) return null; // signed out, or someone else signed in, while this loaded
+      setCustomerOrders(orders);
+      setOrdersError(false);
+      return orders;
     } catch (err) {
       console.warn('Fetch customer orders error:', err);
+      if (latestToken.current === token) setOrdersError(true);
+      endSessionIf401(err, token);
+      return null;
     }
   };
 
-  const checkCustomerAuth = async (): Promise<boolean> => {
-    const token = customerToken || localStorage.getItem(CUSTOMER_TOKEN_KEY);
-    if (!token) {
-      setCustomerUser(null);
-      return false;
-    }
-    try {
-      const res = await fetch(`${API_BASE}/api/auth/me`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setCustomerUser(data.user);
-        setCustomerToken(token);
-        return true;
-      }
-      if (res.status === 401) {
-        setCustomerToken(null);
-        setCustomerUser(null);
-        localStorage.removeItem(CUSTOMER_TOKEN_KEY);
-      }
-      return false;
-    } catch {
-      return false;
-    }
-  };
-
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // Check the saved sign-in, and keep trying while the server can't be reached
   useEffect(() => {
-    checkCustomerAuth();
+    if (!customerToken) return;
+    let retry: number | undefined;
+    let stopped = false;
+    const check = async () => {
+      window.clearTimeout(retry);
+      try {
+        const { user } = await api('/api/auth/me', { token: customerToken });
+        if (!stopped) setCustomerUser(user);
+      } catch (err: any) {
+        if (stopped) return;
+        endSessionIf401(err, customerToken);
+        if (err.status !== 401) retry = window.setTimeout(check, 15_000);
+      }
+    };
+    const start = () => { check(); fetchCustomerOrders(); };
+    start();
+    window.addEventListener('online', start);
+    return () => {
+      stopped = true;
+      window.clearTimeout(retry);
+      window.removeEventListener('online', start);
+    };
   }, [customerToken]);
 
   // Auto-restore Firebase Google session on reload
@@ -423,225 +437,67 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => unsubscribe();
   }, [customerToken]);
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (customerUser && customerToken) {
-      fetchCustomerOrders();
-    }
-  }, [customerUser, customerToken]);
-
-  const loginCustomer = async (email: string, password: string): Promise<{ success: boolean; error?: string }> => {
+  const startSession = async (path: string, body: object): Promise<{ success: boolean; error?: string }> => {
     try {
-      const res = await fetch(`${API_BASE}/api/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        return { success: false, error: data.error || 'Login failed.' };
-      }
+      const data = await api(path, { body });
       setCustomerToken(data.token);
       setCustomerUser(data.user);
       return { success: true };
     } catch (err: any) {
-      return { success: false, error: err.message || 'Server connection error.' };
+      return { success: false, error: err.message };
     }
   };
 
-  const loginWithGoogle = async (idToken: string): Promise<{ success: boolean; error?: string }> => {
-    try {
-      const res = await fetch(`${API_BASE}/api/auth/google`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idToken })
-      });
-      const resData = await res.json();
-      if (!res.ok || !resData.success) {
-        return { success: false, error: resData.error || 'Google login failed.' };
-      }
-      setCustomerToken(resData.token);
-      setCustomerUser(resData.user);
-      return { success: true };
-    } catch (err: any) {
-      return { success: false, error: err.message || 'Server connection error.' };
-    }
-  };
-
-  const registerCustomer = async (data: {
-    name: string;
-    email: string;
-    password: string;
-    phone?: string;
-    rollNumber?: string;
-  }): Promise<{ success: boolean; error?: string }> => {
-    try {
-      const res = await fetch(`${API_BASE}/api/auth/register`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
-      });
-      const resData = await res.json();
-      if (!res.ok || !resData.success) {
-        return { success: false, error: resData.error || 'Registration failed.' };
-      }
-      setCustomerToken(resData.token);
-      setCustomerUser(resData.user);
-      return { success: true };
-    } catch (err: any) {
-      return { success: false, error: err.message || 'Server connection error.' };
-    }
-  };
+  const loginCustomer = (email: string, password: string) => startSession('/api/auth/login', { email, password });
+  const loginWithGoogle = (idToken: string) => startSession('/api/auth/google', { idToken });
+  const registerCustomer: AppContextType['registerCustomer'] = data => startSession('/api/auth/register', data);
 
   const logoutCustomer = async () => {
-    try {
-      // Firebase first: if it stays signed in, the session listener logs the user straight back in
-      if (firebaseAuth) {
-        await firebaseSignOut(firebaseAuth);
-      }
-      await fetch(`${API_BASE}/api/auth/logout`, { method: 'POST' });
-    } catch (err) {
-      console.warn('Logout network error:', err);
-    }
-    setCustomerToken(null);
-    setCustomerUser(null);
-    setCustomerOrders([]);
-    setCart([]);
-    localStorage.removeItem(CUSTOMER_TOKEN_KEY);
+    // Firebase first: if it stays signed in, the session listener logs the user straight back in
+    if (firebaseAuth) await firebaseSignOut(firebaseAuth).catch(err => console.warn('Google sign-out error:', err));
+    const token = customerToken;
+    forgetCustomer();
+    go('/'); // the next person shouldn't start on this customer's page
+    await api('/api/auth/logout', { method: 'POST', token }).catch(err => console.warn('Logout network error:', err));
   };
 
-  const updateCustomerProfile = async (updates: {
-    name?: string;
-    phone?: string;
-    rollNumber?: string;
-    password?: string;
-  }): Promise<{ success: boolean; error?: string }> => {
-    if (!customerToken) return { success: false, error: 'Not logged in.' };
+  const updateCustomerProfile: AppContextType['updateCustomerProfile'] = async updates => {
+    if (!customerToken) return { success: false, error: 'Please sign in first.' };
     try {
-      const res = await fetch(`${API_BASE}/api/auth/profile`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${customerToken}`
-        },
-        body: JSON.stringify(updates)
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        return { success: false, error: data.error || 'Failed to update profile.' };
-      }
+      const data = await api('/api/auth/profile', { method: 'PATCH', token: customerToken, body: updates });
       setCustomerUser(data.user);
+      if (data.token) setCustomerToken(data.token); // a new password ends the old session
       return { success: true };
     } catch (err: any) {
-      return { success: false, error: err.message || 'Server error.' };
+      return { success: false, error: err.message };
     }
   };
 
-  // Helper to compare arrays of strings
-  const areArraysEqual = (a?: string[], b?: string[]) => {
-    const arrA = a || [];
-    const arrB = b || [];
-    if (arrA.length !== arrB.length) return false;
-    const sortedA = [...arrA].sort();
-    const sortedB = [...arrB].sort();
-    return sortedA.every((val, idx) => val === sortedB[idx]);
-  };
-
-  // Add to cart with business rules:
-  // 1. Max 3 distinct line items
-  // 2. Deduplication: if same cake + same options, increase qty instead of adding new line item
   const addToCart = (newItem: Omit<CartItem, 'id' | 'lineTotal'>): { success: boolean; message?: string } => {
-    const existingIndex = cart.findIndex((item: CartItem) => 
-      item.cakeId === newItem.cakeId &&
-      item.weightKey === newItem.weightKey &&
-      item.flavourKey === newItem.flavourKey &&
-      areArraysEqual(item.toppingKeys, newItem.toppingKeys) &&
-      areArraysEqual(item.addOnKeys, newItem.addOnKeys)
-    );
-
-    if (existingIndex !== -1) {
-      // Merge into existing line item
-      setCart((prev: CartItem[]) => {
-        const updated = [...prev];
-        const current = updated[existingIndex];
-        const newQty = current.qty + newItem.qty;
-        updated[existingIndex] = {
-          ...current,
-          qty: newQty,
-          lineTotal: current.unitPrice * newQty,
-        };
-        return updated;
-      });
-      return { success: true, message: `Increased quantity to ${cart[existingIndex].qty + newItem.qty}` };
-    }
-
-    // New distinct line item check
-    if (cart.length >= 3) {
-      return { 
-        success: false, 
-        message: 'Your cart is full. One order can have up to 3 different items.' 
-      };
-    }
-
-    const fullCartItem: CartItem = {
+    const added = addLine(latestCart(), {
       ...newItem,
       id: `cart-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       lineTotal: newItem.unitPrice * newItem.qty,
-    };
-
-    setCart((prev: CartItem[]) => [...prev, fullCartItem]);
-    return { success: true };
+    });
+    if ('error' in added) return { success: false, message: added.error };
+    saveCart(added.cart);
+    return { success: true, message: added.qty > newItem.qty ? `Increased quantity to ${added.qty}` : undefined };
   };
 
   const updateCartQty = (id: string, newQty: number) => {
-    if (newQty <= 0) {
-      removeFromCart(id);
-      return;
-    }
-    setCart((prev: CartItem[]) => prev.map((item: CartItem) => {
-      if (item.id === id) {
-        return {
-          ...item,
-          qty: newQty,
-          lineTotal: item.unitPrice * newQty
-        };
-      }
-      return item;
-    }));
+    const qty = Math.min(newQty, MAX_QTY);
+    saveCart(latestCart().flatMap(l => l.id !== id ? l : qty > 0 ? { ...l, qty, lineTotal: l.unitPrice * qty } : []));
   };
 
-  const removeFromCart = (id: string) => {
-    setCart((prev: CartItem[]) => prev.filter((item: CartItem) => item.id !== id));
-  };
+  const removeFromCart = (id: string) => updateCartQty(id, 0);
 
-  const clearCart = () => {
-    setCart([]);
-    try {
-      const key = getUserCartStorageKey(customerUser);
-      localStorage.removeItem(key);
-    } catch {
-      // ignore
-    }
-  };
+  const clearCart = () => saveCart([]);
 
-  // Pricing calculations
-  const [configuredDeliveryCharge, setConfiguredDeliveryCharge] = useState(50);
-  useEffect(() => {
-    fetch(`${API_BASE}/api/config`)
-      .then(res => res.ok ? res.json() : null)
-      .then(config => {
-        if (typeof config?.deliveryCharge === 'number') setConfiguredDeliveryCharge(config.deliveryCharge);
-      })
-      .catch(() => undefined);
-  }, []);
-
-  const itemsTotal = cart.reduce((sum: number, item: CartItem) => sum + item.lineTotal, 0);
-  const deliveryCharge = cart.length > 0 ? configuredDeliveryCharge : 0;
+  // Shown at today's prices once the menu is here. Lines that can't be ordered are marked and not counted.
+  const cart = cakes.length ? savedCart.map(line => checkLine(line, cakes)) : savedCart;
+  const itemsTotal = cart.reduce((sum, item) => sum + (item.unavailable ? 0 : item.lineTotal), 0);
+  const deliveryCharge = cart.length > 0 ? orderCharge : 0;
   const grandTotal = itemsTotal + deliveryCharge;
-
-  const formatPrice = (amount: number): string => {
-    return `₹${Math.round(amount)}`;
-  };
 
   return (
     <AppContext.Provider
@@ -649,9 +505,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         currentScreen,
         setCurrentScreen,
         selectedCake,
-        setSelectedCake,
+        openCake,
+        paymentOrderId: address.orderId,
+        openPayment,
         cakes,
         isLoadingCakes,
+        cakesError,
         searchQuery,
         setSearchQuery,
         selectedCategory,
@@ -665,18 +524,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         removeFromCart,
         clearCart,
         itemsTotal,
+        orderCharge,
         deliveryCharge,
         grandTotal,
         lastCreatedOrder,
         setLastCreatedOrder,
         trackingOrderId,
         setTrackingOrderId,
-        resumePayment,
-        setResumePayment,
-        trackingPhoneOrEmail,
-        setTrackingPhoneOrEmail,
         adminToken,
         adminUser,
+        adminMustChangePassword,
         loginAdmin,
         changeAdminPassword,
         logoutAdmin,
@@ -693,8 +550,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         logoutCustomer,
         updateCustomerProfile,
         customerOrders,
+        ordersError,
         fetchCustomerOrders,
         selectedCollege,
+        whatsappOn,
+        payments,
+        fetchConfig,
         formatPrice,
       }}
     >

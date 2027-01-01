@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { CakeDocument, OrderDocument, OrderStatus, AdminDocument, CustomerUserDocument, CollegeDocument } from './types.js';
 import { INITIAL_CAKES } from './seedData.js';
+import { withTimeout } from './withTimeout.js';
 
 // --- Mongoose Schemas ---
 const UserSchema = new Schema({
@@ -16,7 +17,9 @@ const UserSchema = new Schema({
   passwordHash: { type: String },
   googleId: { type: String },
   avatarUrl: { type: String },
-  role: { type: String, default: 'customer' }
+  role: { type: String, default: 'customer' },
+  emailConfirmed: { type: Boolean }, // Google has proven that this person owns the email
+  sessionVersion: { type: Number } // raised to sign out every device; missing means 0
 }, { timestamps: true });
 
 const CollegeSchema = new Schema({
@@ -34,7 +37,7 @@ const CakeSchema = new Schema({
   isAvailable: { type: Boolean, default: true },
   category: { type: String, default: 'General' },
   itemType: { type: String, enum: ['cake', 'biscuit'], default: 'cake' },
-  dietary: { type: String, enum: ['eggless', 'egg'], default: 'eggless' },
+  dietary: { type: String, enum: ['eggless', 'egg'] },
   weights: [
     {
       key: { type: String, required: true },
@@ -78,6 +81,7 @@ const SettingsSchema = new Schema({
 const OrderSchema = new Schema({
   orderId: { type: String, required: true, unique: true, index: true },
   userId: { type: String, index: true },
+  clientRequestId: { type: String }, // sent by the checkout page, so a repeated request can't make a second order
   customer: {
     name: { type: String, required: true },
     phone: { type: String, required: true },
@@ -116,18 +120,17 @@ const OrderSchema = new Schema({
     default: 'PAYMENT_PENDING'
   },
   payment: {
-    method: { type: String, default: 'UPI_QR' },
+    method: { type: String, default: 'UPI_QR' }, // orders from before Razorpay
     upiId: { type: String },
-    payeeName: { type: String },
-    upiNote: { type: String },
-    utr: { type: String, sparse: true },
-    screenshotUrl: { type: String },
+    utr: { type: String },
     razorpayOrderId: { type: String },
     razorpayPaymentId: { type: String },
     submittedAt: { type: Date },
     verifiedAt: { type: Date },
     verifiedByAdminId: { type: String },
     rejectionReason: { type: String },
+    late: { type: Boolean }, // paid after the 6 PM cutoff
+    test: { type: Boolean }, // made with Razorpay's test keys: no real money
     verificationStatus: { type: String, enum: ['PENDING', 'SUBMITTED', 'VERIFIED', 'REJECTED'], default: 'PENDING' }
   },
   notion: {
@@ -136,8 +139,12 @@ const OrderSchema = new Schema({
     syncedAt: { type: Date }
   },
   emailSentToCustomer: { type: Boolean, default: false },
-  emailSentToAdmin: { type: Boolean, default: false }
+  emailSentToAdmin: { type: Boolean, default: false },
+  whatsappSent: { type: Boolean },
+  refundNoticeSent: { type: Boolean }
 }, { timestamps: true });
+OrderSchema.index({ createdAt: -1 });
+OrderSchema.index({ userId: 1, clientRequestId: 1 }, { unique: true, partialFilterExpression: { clientRequestId: { $type: 'string' } } });
 
 export const UserModel: Model<any> = mongoose.models.User || mongoose.model('User', UserSchema);
 export const CakeModel: Model<any> = mongoose.models.Cake || mongoose.model('Cake', CakeSchema);
@@ -146,12 +153,25 @@ export const SettingsModel: Model<any> = mongoose.models.Setting || mongoose.mod
 export const CollegeModel: Model<any> = mongoose.models.College || mongoose.model('College', CollegeSchema);
 export const OrderModel: Model<any> = mongoose.models.Order || mongoose.model('Order', OrderSchema);
 
+// An index that can't be built (e.g. old data breaks it) must not stop the site
+for (const model of [UserModel, CakeModel, AdminModel, SettingsModel, CollegeModel, OrderModel]) {
+  model.on('index', (err) => err && console.error(`Index problem on ${model.modelName}:`, err.message || err));
+}
+
+// Request counts shared by every server instance. MongoDB removes them once they expire.
+const RateLimitModel: Model<any> = mongoose.models.RateLimit || mongoose.model<any>('RateLimit', new Schema({
+  _id: { type: String },
+  count: { type: Number, default: 0 },
+  expiresAt: { type: Date, expires: 0 }
+}, { versionKey: false }));
+RateLimitModel.on('index', (err) => err && console.error('Index problem on RateLimit:', err.message || err));
+
 // Photos live apart from the cakes so the menu stays small enough to send in one response
 const ImageSchema = new Schema({
   _id: { type: String },
   data: { type: Buffer, required: true }
 }, { timestamps: true });
-const ImageModel: Model<any> = mongoose.models.Image || mongoose.model('Image', ImageSchema);
+const ImageModel: Model<any> = mongoose.models.Image || mongoose.model<any>('Image', ImageSchema);
 
 // --- Local File Persistence ---
 const dataDir = path.resolve(process.env.DATA_DIR || './data');
@@ -161,6 +181,12 @@ const adminsFile = path.join(dataDir, 'admins.json');
 const usersFile = path.join(dataDir, 'users.json');
 const settingsFile = path.join(dataDir, 'settings.json');
 const collegesFile = path.join(dataDir, 'colleges.json');
+
+const readLocal = <T = any>(file: string): T[] => fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
+const writeLocal = (file: string, rows: unknown[]) => fs.writeFileSync(file, JSON.stringify(rows, null, 2));
+// Same error code as MongoDB, so callers handle both stores the same way
+const duplicateError = (what: string) => Object.assign(new Error(`Duplicate ${what}`), { code: 11000 });
+const withId = <T>(doc: any): T => ({ ...doc, _id: String(doc._id), id: String(doc._id) });
 
 export const INITIAL_COLLEGES: Omit<CollegeDocument, '_id' | 'id'>[] = [
   {
@@ -204,85 +230,93 @@ if (!process.env.VERCEL) fs.mkdirSync(dataDir, { recursive: true }); // Vercel's
 
 let isMongoConnected = false;
 
+// Once connected to MongoDB, a failed read or write is thrown, never answered from the local files:
+// an empty list or a missing account would look like a real answer.
+
 // --- Settings Helpers (with simple in-process cache) ---
 let settingsCache: Record<string, { value: any; ts: number }> = {};
-const SETTINGS_CACHE_TTL = 30 * 1000; // short: other server instances must pick up a changed UPI ID quickly
+const SETTINGS_CACHE_TTL = 30 * 1000; // short: other server instances must pick up a changed price quickly
 
+/** Throws when the settings can't be read; the default is only for a setting that was never saved. */
 export const getSettingValue = async (key: string, defaultValue: any = null): Promise<any> => {
-  const cached = settingsCache[key];
-  if (cached && Date.now() - cached.ts < SETTINGS_CACHE_TTL) return cached.value;
-
-  if (isMongoConnected) {
-    try {
-      const doc = await SettingsModel.findOne({ key }).lean();
-      const val = doc ? doc.value : defaultValue;
-      settingsCache[key] = { value: val, ts: Date.now() };
-      return val;
-    } catch { /* fall through */ }
+  let cached = settingsCache[key];
+  if (!cached || Date.now() - cached.ts >= SETTINGS_CACHE_TTL) {
+    const found = isMongoConnected
+      ? await SettingsModel.findOne({ key }).lean()
+      : readLocal(settingsFile).find((s: any) => s.key === key);
+    cached = settingsCache[key] = { value: found?.value, ts: Date.now() };
   }
-  try {
-    if (fs.existsSync(settingsFile)) {
-      const all = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
-      const found = all.find((s: any) => s.key === key);
-      const val = found ? found.value : defaultValue;
-      settingsCache[key] = { value: val, ts: Date.now() };
-      return val;
-    }
-  } catch { /* fall through */ }
-  return defaultValue;
+  return cached.value ?? defaultValue;
 };
 
 export const setSettingValue = async (key: string, value: any, currency?: string): Promise<void> => {
   if (isMongoConnected) {
-    // Let a failure reach the admin: a payment setting must not look saved when it isn't
     await SettingsModel.findOneAndUpdate(
       { key },
       { $set: { key, value, currency, updatedAt: new Date() } },
       { upsert: true }
     );
-    settingsCache[key] = { value, ts: Date.now() };
-    return;
+  } else {
+    const all = readLocal(settingsFile).filter((s: any) => s.key !== key);
+    writeLocal(settingsFile, [...all, { key, value, currency, updatedAt: new Date().toISOString() }]);
   }
   settingsCache[key] = { value, ts: Date.now() };
-  try {
-    const all = fs.existsSync(settingsFile) ? JSON.parse(fs.readFileSync(settingsFile, 'utf8')) : [];
-    const idx = all.findIndex((s: any) => s.key === key);
-    const entry = { key, value, currency, updatedAt: new Date().toISOString() };
-    if (idx >= 0) all[idx] = entry; else all.push(entry);
-    fs.writeFileSync(settingsFile, JSON.stringify(all, null, 2));
-  } catch (e) { console.error('Failed to save setting locally:', e); }
 };
 
-// Duplicate UTR check
-export const findOrderByUtr = async (utr: string): Promise<OrderDocument | null> => {
-  const cleanUtr = utr.trim();
-  if (!cleanUtr) return null;
-  if (isMongoConnected) {
+// --- Rate limits ---
+const localHits = new Map<string, { count: number; expiresAt: number }>();
+let countLocallyUntil = 0; // after a database error, so a login doesn't wait for it several times
+
+/** Adds `by` to this key's count for the current time window and returns the new count. Never throws. */
+export const countHit = async (key: string, windowMs: number, by = 1): Promise<number> => {
+  const window = Math.floor(Date.now() / windowMs);
+  const id = `${key}:${window}`;
+  const expiresAt = (window + 1) * windowMs;
+  if (isMongoConnected && Date.now() > countLocallyUntil) {
+    const bump = () => RateLimitModel.findOneAndUpdate(
+      { _id: id },
+      { $inc: { count: by }, $setOnInsert: { expiresAt: new Date(expiresAt) } },
+      { upsert: true, returnDocument: 'after' }
+    ).lean();
     try {
-      const found = await OrderModel.findOne({ 'payment.utr': cleanUtr }).lean();
-      return found ? { ...found, _id: String(found._id), id: String(found._id) } as OrderDocument : null;
-    } catch { /* fall through */ }
+      // Two first requests at once can both try to insert: the loser counts again
+      const doc: any = await withTimeout(bump().catch((e: any) => { if (e?.code === 11000) return bump(); throw e; }), 2000);
+      return doc.count;
+    } catch (e: any) {
+      countLocallyUntil = Date.now() + 10_000;
+      console.error('Rate limit store error, counting on this server only:', e?.message || e);
+    }
   }
-  try {
-    const orders: OrderDocument[] = JSON.parse(fs.readFileSync(ordersFile, 'utf8'));
-    return orders.find(o => o.payment?.utr === cleanUtr) || null;
-  } catch { return null; }
+  if (localHits.size > 5000) for (const [k, v] of localHits) if (v.expiresAt < Date.now()) localHits.delete(k);
+  const entry = localHits.get(id) || { count: 0, expiresAt };
+  entry.count += by;
+  localHits.set(id, entry);
+  return entry.count;
 };
 
+// --- Connection & first-time setup ---
 export const connectDatabase = async (): Promise<boolean> => {
   const uri = process.env.MONGODB_URI;
   if (!uri) {
     console.log('ℹ️ No MONGODB_URI provided. Running with integrated resilient store.');
     await ensureLocalSeed();
+    if (!readLocal(adminsFile).length) console.error(NO_ADMIN);
     return false;
   }
   try {
+    mongoose.set('bufferTimeoutMS', 4000);
     await mongoose.connect(uri, {
-      serverSelectionTimeoutMS: 5000,
+      serverSelectionTimeoutMS: 4000,
+      connectTimeoutMS: 5000,
+      // A database that stops answering must not leave customers waiting: give up after one try of 5 s.
+      // Without a second try, connections that went stale while the server slept must not be reused.
+      socketTimeoutMS: 5000,
+      retryReads: false,
+      maxIdleTimeMS: 60_000
     });
     isMongoConnected = true;
     console.log('✅ Connected to MongoDB successfully.');
-    await seedMongoCakesIfEmpty();
+    await seedMongoCakesOnce(); // before the admin, whose existence counts as "already set up"
     await seedMongoCollegesIfEmpty();
     await seedDefaultAdmin();
     return true;
@@ -294,53 +328,47 @@ export const connectDatabase = async (): Promise<boolean> => {
   }
 };
 
+const NO_ADMIN = '⚠️ There is no admin account, and ADMIN_DEFAULT_PASSWORD is not set, so none was created. Set it and restart to be able to log in to /admin.';
+
+// The first admin's password comes only from the environment. Without it there is no admin account.
+const firstAdmin = async () => process.env.ADMIN_DEFAULT_PASSWORD ? {
+  name: 'Campus Administrator',
+  email: 'admin@cakecampus.edu',
+  passwordHash: await bcrypt.hash(process.env.ADMIN_DEFAULT_PASSWORD.trim(), 10),
+  role: 'superadmin' as const
+} : null;
+
 const ensureLocalSeed = async () => {
+  const now = new Date().toISOString();
   if (!fs.existsSync(cakesFile)) {
-    const seeded = INITIAL_CAKES.map((cake, idx) => ({
+    writeLocal(cakesFile, INITIAL_CAKES.map((cake, idx) => ({
       _id: `cake-${idx + 1}`,
       id: cake.id || `cake-${idx + 1}`,
       ...cake,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    }));
-    fs.writeFileSync(cakesFile, JSON.stringify(seeded, null, 2));
+      createdAt: now,
+      updatedAt: now
+    })));
   }
   if (!fs.existsSync(collegesFile)) {
-    const seeded = INITIAL_COLLEGES.map((college, idx) => ({
+    writeLocal(collegesFile, INITIAL_COLLEGES.map((college, idx) => ({
       _id: `college-${idx + 1}`,
       id: `college-${idx + 1}`,
       ...college,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    }));
-    fs.writeFileSync(collegesFile, JSON.stringify(seeded, null, 2));
+      createdAt: now,
+      updatedAt: now
+    })));
   }
-  if (!fs.existsSync(ordersFile)) {
-    fs.writeFileSync(ordersFile, JSON.stringify([], null, 2));
-  }
+  if (!fs.existsSync(ordersFile)) writeLocal(ordersFile, []);
+  if (!fs.existsSync(usersFile)) writeLocal(usersFile, []);
   if (!fs.existsSync(adminsFile)) {
-    const defaultPassword = process.env.ADMIN_DEFAULT_PASSWORD || 'Admin@123';
-    const hash = await bcrypt.hash(defaultPassword, 10);
-    const defaultAdmin: AdminDocument = {
-      id: 'admin-1',
-      name: 'Campus Administrator',
-      email: 'admin@cakecampus.edu',
-      passwordHash: hash,
-      role: 'superadmin',
-      createdAt: new Date().toISOString()
-    };
-    fs.writeFileSync(adminsFile, JSON.stringify([defaultAdmin], null, 2));
-  }
-  if (!fs.existsSync(usersFile)) {
-    fs.writeFileSync(usersFile, JSON.stringify([], null, 2));
+    const admin = await firstAdmin();
+    if (admin) writeLocal(adminsFile, [{ id: 'admin-1', ...admin, createdAt: now }]);
   }
 };
 
 const seedMongoCollegesIfEmpty = async () => {
   try {
-    const count = await CollegeModel.countDocuments();
-    if (count === 0) {
-      console.log('🌱 Seeding initial campus colleges into MongoDB...');
+    if (await CollegeModel.countDocuments() === 0) {
       await CollegeModel.insertMany(INITIAL_COLLEGES);
       console.log('✅ Colleges seeded into MongoDB.');
     }
@@ -349,33 +377,33 @@ const seedMongoCollegesIfEmpty = async () => {
   }
 };
 
-const seedMongoCakesIfEmpty = async () => {
+// Demo items go into a brand-new database only. Once set up, an empty menu stays empty.
+const seedMongoCakesOnce = async () => {
   try {
-    const count = await CakeModel.countDocuments();
-    if (count === 0) {
-      console.log('🌱 Seeding default artisanal cakes into MongoDB...');
+    if (await SettingsModel.exists({ key: 'SETUP_DONE' })) return;
+    const used = (await Promise.all([SettingsModel, OrderModel, AdminModel, CakeModel].map((m) => m.exists({})))).some(Boolean);
+    // The unique key lets only one server instance do this
+    await SettingsModel.create({ key: 'SETUP_DONE', value: new Date().toISOString() });
+    if (used) return;
+    try {
       await CakeModel.insertMany(INITIAL_CAKES);
       console.log('✅ Cakes seeded into MongoDB.');
+    } catch (e) {
+      await SettingsModel.deleteOne({ key: 'SETUP_DONE' });
+      throw e;
     }
   } catch (e: any) {
-    console.error('Failed to seed cakes in MongoDB:', e?.message || e);
+    if (e?.code !== 11000) console.error('Failed to seed cakes in MongoDB:', e?.message || e);
   }
 };
 
 const seedDefaultAdmin = async () => {
   try {
-    const count = await AdminModel.countDocuments();
-    if (count === 0) {
-      const defaultPassword = process.env.ADMIN_DEFAULT_PASSWORD || 'Admin@123';
-      const hash = await bcrypt.hash(defaultPassword, 10);
-      await AdminModel.create({
-        name: 'Campus Administrator',
-        email: 'admin@cakecampus.edu',
-        passwordHash: hash,
-        role: 'superadmin'
-      });
-      console.log('👤 Default admin seeded in MongoDB: admin@cakecampus.edu');
-    }
+    if (await AdminModel.countDocuments() > 0) return;
+    const admin = await firstAdmin();
+    if (!admin) return console.error(NO_ADMIN);
+    await AdminModel.create(admin);
+    console.log(`👤 First admin created in MongoDB: ${admin.email}`);
   } catch (e: any) {
     console.error('Failed to seed admin in MongoDB:', e?.message || e);
   }
@@ -386,22 +414,11 @@ const seedDefaultAdmin = async () => {
 // Colleges
 export const getColleges = async (includeInactive: boolean = false): Promise<CollegeDocument[]> => {
   if (isMongoConnected) {
-    try {
-      const query = includeInactive ? {} : { isActive: true };
-      const list = await CollegeModel.find(query).sort({ name: 1 }).lean();
-      return list.map((c: any) => ({ ...c, _id: String(c._id), id: String(c._id) })) as CollegeDocument[];
-    } catch (err) {
-      console.warn('Mongo read colleges error, reading local fallback', err);
-    }
+    const list = await CollegeModel.find(includeInactive ? {} : { isActive: true }).sort({ name: 1 }).lean();
+    return list.map(c => withId<CollegeDocument>(c));
   }
   await ensureLocalSeed();
-  try {
-    const data: CollegeDocument[] = JSON.parse(fs.readFileSync(collegesFile, 'utf8'));
-    if (includeInactive) return data;
-    return data.filter(c => c.isActive !== false);
-  } catch {
-    return [];
-  }
+  return readLocal<CollegeDocument>(collegesFile).filter(c => includeInactive || c.isActive !== false);
 };
 
 export const createCollegeInDb = async (data: Partial<CollegeDocument>): Promise<CollegeDocument> => {
@@ -414,17 +431,10 @@ export const createCollegeInDb = async (data: Partial<CollegeDocument>): Promise
     isActive: data.isActive ?? true
   };
 
-  if (isMongoConnected) {
-    try {
-      const created = await CollegeModel.create(collegePayload);
-      return { ...created.toObject(), _id: String(created._id), id: String(created._id) } as CollegeDocument;
-    } catch (e) {
-      console.error('Mongo create college error:', e);
-      throw e; // a local copy would never show up in Mongo reads
-    }
-  }
+  if (isMongoConnected) return withId((await CollegeModel.create(collegePayload)).toObject());
+
   await ensureLocalSeed();
-  const list: CollegeDocument[] = JSON.parse(fs.readFileSync(collegesFile, 'utf8'));
+  const list = readLocal<CollegeDocument>(collegesFile);
   const newCollege: CollegeDocument = {
     ...collegePayload,
     _id: `college-${Date.now()}`,
@@ -432,108 +442,73 @@ export const createCollegeInDb = async (data: Partial<CollegeDocument>): Promise
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   };
-  list.push(newCollege);
-  fs.writeFileSync(collegesFile, JSON.stringify(list, null, 2));
+  writeLocal(collegesFile, [...list, newCollege]);
   return newCollege;
+};
+
+/** Saves the pickup point on the college with this code, adding the college if it has no record yet. */
+export const savePickupPoint = async (college: Omit<CollegeDocument, '_id' | 'id'>): Promise<void> => {
+  const { pickupPoint, ...rest } = college;
+  if (isMongoConnected) {
+    await CollegeModel.findOneAndUpdate({ code: college.code }, { $set: { pickupPoint }, $setOnInsert: rest }, { upsert: true });
+    return;
+  }
+  await ensureLocalSeed();
+  const list = readLocal<CollegeDocument>(collegesFile);
+  const found = list.find(c => c.code === college.code);
+  if (!found) return void await createCollegeInDb(college);
+  found.pickupPoint = pickupPoint;
+  writeLocal(collegesFile, list);
 };
 
 export const deleteCollegeInDb = async (id: string): Promise<boolean> => {
   if (isMongoConnected) {
-    try {
-      return !!(mongoose.isValidObjectId(id)
-        ? await CollegeModel.findByIdAndDelete(id)
-        : await CollegeModel.findOneAndDelete({ code: id }));
-    } catch (e) {
-      console.warn('Mongo delete college error:', e);
-    }
+    return !!(mongoose.isValidObjectId(id)
+      ? await CollegeModel.findByIdAndDelete(id)
+      : await CollegeModel.findOneAndDelete({ code: id }));
   }
   await ensureLocalSeed();
-  try {
-    const list: CollegeDocument[] = JSON.parse(fs.readFileSync(collegesFile, 'utf8'));
-    const filtered = list.filter(c => c._id !== id && c.id !== id && c.code !== id);
-    if (filtered.length !== list.length) {
-      fs.writeFileSync(collegesFile, JSON.stringify(filtered, null, 2));
-      return true;
-    }
-  } catch (err) {
-    console.error('Delete college local file error:', err);
-  }
-  return false;
+  const list = readLocal<CollegeDocument>(collegesFile);
+  const filtered = list.filter(c => c._id !== id && c.id !== id && c.code !== id);
+  writeLocal(collegesFile, filtered);
+  return filtered.length !== list.length;
 };
 
 // Cakes
 export const getCakes = async (includeHidden: boolean = false): Promise<CakeDocument[]> => {
   if (isMongoConnected) {
-    try {
-      const query = includeHidden ? {} : { isAvailable: true };
-      const list = await CakeModel.find(query).lean();
-      return list.map((c: any) => ({ ...c, _id: String(c._id), id: String(c._id) })) as CakeDocument[];
-    } catch (err) {
-      console.warn('Mongo read error, reading local fallback', err);
-    }
+    const list = await CakeModel.find(includeHidden ? {} : { isAvailable: true }).lean();
+    return list.map(c => withId<CakeDocument>(c));
   }
   await ensureLocalSeed();
-  try {
-    const data: CakeDocument[] = JSON.parse(fs.readFileSync(cakesFile, 'utf8'));
-    if (includeHidden) return data;
-    return data.filter(c => c.isAvailable !== false);
-  } catch {
-    return [];
-  }
+  return readLocal<CakeDocument>(cakesFile).filter(c => includeHidden || c.isAvailable !== false);
 };
 
 export const getCakeById = async (id: string): Promise<CakeDocument | null> => {
   const normId = (id || '').trim().toLowerCase();
   if (isMongoConnected) {
-    try {
-      if (mongoose.isValidObjectId(id)) {
-        const found = await CakeModel.findById(id).lean();
-        if (found) return { ...found, _id: String(found._id), id: String(found._id) } as CakeDocument;
-      }
-      // The client's built-in catalog uses seed slugs, which Mongo doesn't store: resolve those by name
-      const name = INITIAL_CAKES.find(c => c.id === normId)?.name ?? id;
-      const foundAlt = await CakeModel.findOne({
-        name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
-      }).lean();
-      return foundAlt ? { ...foundAlt, _id: String(foundAlt._id), id: String(foundAlt._id) } as CakeDocument : null;
-    } catch (e) {
-      console.warn('Mongo find error:', e);
+    if (mongoose.isValidObjectId(id)) {
+      const found = await CakeModel.findById(id).lean();
+      if (found) return withId(found);
     }
+    // The client's built-in catalog uses seed slugs, which Mongo doesn't store: resolve those by name
+    const name = INITIAL_CAKES.find(c => c.id === normId)?.name ?? id;
+    const foundAlt = await CakeModel.findOne({ name: new RegExp(`^${escapeRegex(name)}$`, 'i') }).lean();
+    return foundAlt ? withId(foundAlt) : null;
   }
   await ensureLocalSeed();
-  try {
-    const list: CakeDocument[] = JSON.parse(fs.readFileSync(cakesFile, 'utf8'));
-    // 1. Exact match by _id or id
-    const exact = list.find(c => c._id === id || c.id === id);
-    if (exact) return exact;
-
-    // 2. Case-insensitive match
-    const caseMatch = list.find(c => 
-      (c._id && c._id.toLowerCase() === normId) || 
-      (c.id && c.id.toLowerCase() === normId) ||
-      (c.name && c.name.toLowerCase() === normId)
-    );
-    if (caseMatch) return caseMatch;
-
-    // 3. No match found
-    return null;
-  } catch {
-    return null;
-  }
+  const list = readLocal<CakeDocument>(cakesFile);
+  return list.find(c => c._id === id || c.id === id)
+    || list.find(c => [c._id, c.id, c.name].some(v => v?.toLowerCase() === normId))
+    || null;
 };
 
+const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 export const createCakeInDb = async (cakeData: Partial<CakeDocument>): Promise<CakeDocument> => {
-  if (isMongoConnected) {
-    try {
-      const created = await CakeModel.create(cakeData);
-      return { ...created.toObject(), _id: String(created._id), id: String(created._id) } as CakeDocument;
-    } catch (e) {
-      console.error('Mongo create cake error:', e);
-      throw e; // a local copy would never show up in Mongo reads
-    }
-  }
+  if (isMongoConnected) return withId((await CakeModel.create(cakeData)).toObject());
+
   await ensureLocalSeed();
-  const list: CakeDocument[] = JSON.parse(fs.readFileSync(cakesFile, 'utf8'));
   const newCake: CakeDocument = {
     ...cakeData,
     _id: `item-${Date.now()}`,
@@ -544,64 +519,40 @@ export const createCakeInDb = async (cakeData: Partial<CakeDocument>): Promise<C
     isAvailable: cakeData.isAvailable ?? true,
     category: cakeData.category || 'General',
     itemType: cakeData.itemType || 'cake',
-    dietary: cakeData.dietary || 'eggless',
     weights: cakeData.weights || [{ key: '1kg', price: 650 }],
     flavours: cakeData.flavours || [{ key: 'Original', extra: 0 }],
     toppings: cakeData.toppings || [],
     addOns: cakeData.addOns || [],
     createdAt: new Date().toISOString()
   };
-  list.unshift(newCake);
-  fs.writeFileSync(cakesFile, JSON.stringify(list, null, 2));
+  writeLocal(cakesFile, [newCake, ...readLocal(cakesFile)]);
   return newCake;
 };
 
 export const updateCakeInDb = async (id: string, updates: Partial<CakeDocument>): Promise<CakeDocument | null> => {
   if (isMongoConnected) {
-    try {
-      let updated: any = null;
-      if (mongoose.isValidObjectId(id)) {
-        updated = await CakeModel.findByIdAndUpdate(id, { $set: updates }, { new: true }).lean();
-      }
-      if (!updated) {
-        updated = await CakeModel.findOneAndUpdate({ id }, { $set: updates }, { new: true }).lean();
-      }
-      return updated ? { ...updated, _id: String(updated._id), id: String(updated._id) } as CakeDocument : null;
-    } catch (e) {
-      console.warn('Mongo update cake error:', e);
-    }
+    const updated = mongoose.isValidObjectId(id)
+      ? await CakeModel.findByIdAndUpdate(id, { $set: updates }, { returnDocument: 'after' }).lean()
+      : null;
+    return updated ? withId(updated) : null;
   }
   await ensureLocalSeed();
-  const list: CakeDocument[] = JSON.parse(fs.readFileSync(cakesFile, 'utf8'));
+  const list = readLocal<CakeDocument>(cakesFile);
   const idx = list.findIndex(c => c._id === id || c.id === id);
-  if (idx !== -1) {
-    list[idx] = { ...list[idx], ...updates, updatedAt: new Date().toISOString() };
-    fs.writeFileSync(cakesFile, JSON.stringify(list, null, 2));
-    return list[idx];
-  }
-  return null;
+  if (idx === -1) return null;
+  list[idx] = { ...list[idx], ...updates, updatedAt: new Date().toISOString() };
+  writeLocal(cakesFile, list);
+  return list[idx];
 };
 
 export const deleteCakeInDb = async (id: string): Promise<boolean> => {
-  if (isMongoConnected) {
-    try {
-      return mongoose.isValidObjectId(id) && !!(await CakeModel.findByIdAndDelete(id));
-    } catch (e) {
-      console.warn('Mongo delete cake error:', e);
-    }
-  }
+  if (isMongoConnected) return mongoose.isValidObjectId(id) && !!(await CakeModel.findByIdAndDelete(id));
+
   await ensureLocalSeed();
-  try {
-    const list: CakeDocument[] = JSON.parse(fs.readFileSync(cakesFile, 'utf8'));
-    const filtered = list.filter(c => c._id !== id && c.id !== id);
-    if (filtered.length !== list.length) {
-      fs.writeFileSync(cakesFile, JSON.stringify(filtered, null, 2));
-      return true;
-    }
-  } catch (err) {
-    console.error('Delete cake local file error:', err);
-  }
-  return false;
+  const list = readLocal<CakeDocument>(cakesFile);
+  const filtered = list.filter(c => c._id !== id && c.id !== id);
+  writeLocal(cakesFile, filtered);
+  return filtered.length !== list.length;
 };
 
 // Photos. Never deleted when a cake drops one: a carted item may still show it.
@@ -628,154 +579,156 @@ export const getImage = async (id: string): Promise<Buffer | null> => {
 export const findAdminByEmail = async (email: string): Promise<AdminDocument | null> => {
   const cleanEmail = email.trim().toLowerCase();
   if (isMongoConnected) {
-    try {
-      const admin = await AdminModel.findOne({ email: cleanEmail }).lean();
-      return admin ? { ...admin, _id: String(admin._id), id: String(admin._id) } as AdminDocument : null;
-    } catch (e) {
-      console.warn('Mongo admin lookup error:', e);
-    }
+    const admin = await AdminModel.findOne({ email: cleanEmail }).lean();
+    return admin ? withId(admin) : null;
   }
   await ensureLocalSeed();
-  try {
-    const admins: AdminDocument[] = JSON.parse(fs.readFileSync(adminsFile, 'utf8'));
-    return admins.find(a => a.email.toLowerCase() === cleanEmail) || null;
-  } catch {
-    return null;
-  }
+  return readLocal<AdminDocument>(adminsFile).find(a => a.email.toLowerCase() === cleanEmail) || null;
 };
 
 export const getAdminById = async (id: string): Promise<AdminDocument | null> => {
   if (!id) return null; // the seeded admin has no _id, so undefined would match it
   if (isMongoConnected) {
-    try {
-      const admin = await AdminModel.findById(id).lean();
-      return admin ? { ...admin, _id: String(admin._id), id: String(admin._id) } as AdminDocument : null;
-    } catch (e) {
-      console.warn('Mongo admin by id error:', e);
-    }
+    const admin = mongoose.isValidObjectId(id) ? await AdminModel.findById(id).lean() : null;
+    return admin ? withId(admin) : null;
   }
   await ensureLocalSeed();
-  try {
-    const admins: AdminDocument[] = JSON.parse(fs.readFileSync(adminsFile, 'utf8'));
-    return admins.find(a => a.id === id || a._id === id) || null;
-  } catch {
-    return null;
+  return readLocal<AdminDocument>(adminsFile).find(a => a.id === id || a._id === id) || null;
+};
+
+export const updateAdminPassword = async (id: string, newPassword: string): Promise<AdminDocument | null> => {
+  const passwordHash = await bcrypt.hash(newPassword, 10);
+  if (isMongoConnected) {
+    const admin = await AdminModel.findByIdAndUpdate(id, { $set: { passwordHash } }, { returnDocument: 'after' }).lean();
+    return admin ? withId(admin) : null;
   }
+  await ensureLocalSeed();
+  const admins = readLocal<AdminDocument>(adminsFile);
+  const admin = admins.find(a => a.id === id || a._id === id);
+  if (!admin) return null;
+  admin.passwordHash = passwordHash;
+  writeLocal(adminsFile, admins);
+  return admin;
 };
 
 // Orders
+
+/** Throws an error with code 11000 when the order ID, or this customer's clientRequestId, is already used. */
 export const saveOrder = async (orderData: OrderDocument): Promise<OrderDocument> => {
-  if (isMongoConnected) {
-    try {
-      const created = await OrderModel.create(orderData);
-      return { ...created.toObject(), _id: String(created._id), id: String(created._id) } as OrderDocument;
-    } catch (err: any) {
-      console.error('Failed to save order in Mongo:', err?.message || err);
-      throw new Error('Could not save your order. Please try again.'); // admins would never see a local copy
-    }
-  }
+  if (isMongoConnected) return withId((await OrderModel.create(orderData)).toObject());
+
   await ensureLocalSeed();
-  try {
-    const orders: OrderDocument[] = JSON.parse(fs.readFileSync(ordersFile, 'utf8'));
-    const newDoc = {
-      ...orderData,
-      _id: orderData._id || `ord-${Date.now()}`,
-      id: orderData.orderId,
-    };
-    orders.unshift(newDoc);
-    fs.writeFileSync(ordersFile, JSON.stringify(orders, null, 2));
-    return newDoc;
-  } catch (err) {
-    console.error('Local order save error:', err);
-    throw new Error('Could not save your order. Please try again.');
+  const orders = readLocal<OrderDocument>(ordersFile);
+  if (orders.some(o => o.orderId === orderData.orderId ||
+    (orderData.clientRequestId && o.clientRequestId === orderData.clientRequestId && o.userId === orderData.userId))) {
+    throw duplicateError('order');
   }
+  const newDoc = { ...orderData, _id: orderData._id || `ord-${Date.now()}`, id: orderData.orderId };
+  writeLocal(ordersFile, [newDoc, ...orders]);
+  return newDoc;
 };
 
 export const findOrderByOrderId = async (orderId: string): Promise<OrderDocument | null> => {
   if (isMongoConnected) {
-    try {
-      const found = await OrderModel.findOne({ orderId }).lean();
-      return found ? { ...found, _id: String(found._id), id: String(found._id) } as OrderDocument : null;
-    } catch (e) {
-      // "Not found" would be wrong here: a paid order must be retried, not dropped
-      console.warn('Mongo find order error:', e);
-      throw new Error('Could not look up the order. Please try again.');
-    }
+    const found = await OrderModel.findOne({ orderId }).lean();
+    return found ? withId(found) : null;
   }
   await ensureLocalSeed();
-  try {
-    const orders: OrderDocument[] = JSON.parse(fs.readFileSync(ordersFile, 'utf8'));
-    return orders.find(o => o.orderId.toLowerCase() === orderId.toLowerCase()) || null;
-  } catch {
-    return null;
+  return readLocal<OrderDocument>(ordersFile).find(o => o.orderId === orderId) || null;
+};
+
+export const findOrderByRequest = async (userId: string, clientRequestId: string): Promise<OrderDocument | null> => {
+  if (isMongoConnected) {
+    const found = await OrderModel.findOne({ userId, clientRequestId }).lean();
+    return found ? withId(found) : null;
   }
+  await ensureLocalSeed();
+  return readLocal<OrderDocument>(ordersFile).find(o => o.userId === userId && o.clientRequestId === clientRequestId) || null;
 };
 
 export const findOrdersForTracking = async (orderId: string, phoneOrEmail: string): Promise<OrderDocument | null> => {
+  const id = orderId.trim().toUpperCase();
   const cleanSearch = phoneOrEmail.trim().toLowerCase();
   if (isMongoConnected) {
-    try {
-      const found = await OrderModel.findOne({
-        orderId: orderId.trim().toUpperCase(),
-        $or: [
-          { 'customer.phone': cleanSearch },
-          { 'customer.email': cleanSearch }
-        ]
-      }).lean();
-      return found ? { ...found, _id: String(found._id), id: String(found._id) } as OrderDocument : null;
-    } catch (e) {
-      console.warn('Mongo tracking error:', e);
-    }
+    const found = await OrderModel.findOne({
+      orderId: id,
+      $or: [
+        { 'customer.phone': cleanSearch },
+        { 'customer.email': cleanSearch }
+      ]
+    }).lean();
+    return found ? withId(found) : null;
   }
   await ensureLocalSeed();
-  try {
-    const orders: OrderDocument[] = JSON.parse(fs.readFileSync(ordersFile, 'utf8'));
-    return orders.find(o => 
-      o.orderId.toLowerCase() === orderId.toLowerCase() && 
-      (o.customer.phone.toLowerCase() === cleanSearch || o.customer.email.toLowerCase() === cleanSearch)
-    ) || null;
-  } catch {
-    return null;
-  }
+  return readLocal<OrderDocument>(ordersFile).find(o =>
+    o.orderId === id && (o.customer.phone.toLowerCase() === cleanSearch || o.customer.email.toLowerCase() === cleanSearch)
+  ) || null;
 };
 
-export const getAllOrders = async (): Promise<OrderDocument[]> => {
+const newestFirst = (a: OrderDocument, b: OrderDocument) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+
+/** One page of orders for the admin, newest first, plus how many payments wait for a check (whatever the filters). */
+export const getOrdersPage = async (filter: {
+  status?: string;
+  pickupDate?: string; // YYYY-MM-DD
+  search?: string;
+  before?: Date; // inclusive, so orders made in the same instant aren't skipped; the page drops repeats
+  limit: number;
+}): Promise<{ orders: OrderDocument[]; hasMore: boolean; waitingPayments: number }> => {
+  const { status, pickupDate, search, before, limit } = filter;
   if (isMongoConnected) {
-    try {
-      const list = await OrderModel.find().sort({ createdAt: -1 }).lean();
-      return list.map((o: any) => ({ ...o, _id: String(o._id), id: String(o._id) })) as OrderDocument[];
-    } catch (e) {
-      console.warn('Mongo getAllOrders error:', e);
+    const query: any = {};
+    if (status) query.status = status;
+    if (pickupDate) query.pickupDate = { $gte: new Date(`${pickupDate}T00:00:00.000Z`), $lte: new Date(`${pickupDate}T23:59:59.999Z`) };
+    if (before) query.createdAt = { $lte: before };
+    if (search) {
+      const text = { $regex: escapeRegex(search), $options: 'i' };
+      query.$or = ['orderId', 'customer.name', 'customer.rollNumber', 'customer.phone'].map(field => ({ [field]: text }));
     }
+    const [list, waitingPayments] = await Promise.all([
+      OrderModel.find(query).sort({ createdAt: -1, _id: -1 }).limit(limit + 1).lean(),
+      OrderModel.countDocuments({ status: 'PAYMENT_SUBMITTED' })
+    ]);
+    return { orders: list.slice(0, limit).map(o => withId<OrderDocument>(o)), hasMore: list.length > limit, waitingPayments };
   }
   await ensureLocalSeed();
-  try {
-    return JSON.parse(fs.readFileSync(ordersFile, 'utf8'));
-  } catch {
-    return [];
-  }
+  const all = readLocal<OrderDocument>(ordersFile);
+  const wanted = search?.toLowerCase();
+  const list = all.filter(o =>
+    (!status || o.status === status) &&
+    (!pickupDate || new Date(o.pickupDate).toISOString().startsWith(pickupDate)) &&
+    (!before || new Date(o.createdAt) <= before) &&
+    (!wanted || [o.orderId, o.customer.name, o.customer.rollNumber, o.customer.phone].some(v => v?.toLowerCase().includes(wanted)))
+  ).sort(newestFirst);
+  return {
+    orders: list.slice(0, limit),
+    hasMore: list.length > limit,
+    waitingPayments: all.filter(o => o.status === 'PAYMENT_SUBMITTED').length
+  };
 };
 
-export const deleteOrdersInDb = async (orderIds: string[]): Promise<boolean> => {
+const isPaidAndUnfinished = (o: OrderDocument) => !['COMPLETED', 'CANCELLED'].includes(o.status) &&
+  (o.payment?.verificationStatus === 'VERIFIED' || ['PAID_VERIFIED', 'PREPARING', 'READY_FOR_PICKUP'].includes(o.status));
+
+/** Deletes the orders, or deletes nothing and returns the IDs of paid orders that aren't finished. */
+export const deleteOrdersInDb = async (orderIds: string[]): Promise<string[]> => {
+  const all: OrderDocument[] = isMongoConnected
+    ? await OrderModel.find({ orderId: { $in: orderIds } }).lean()
+    : readLocal<OrderDocument>(ordersFile);
+  const refused = all.filter(o => orderIds.includes(o.orderId) && isPaidAndUnfinished(o)).map(o => o.orderId);
+  if (refused.length) return refused;
+  // An order can be paid right after the check above, so the delete itself skips paid ones too
   if (isMongoConnected) {
-    try {
-      await OrderModel.deleteMany({ orderId: { $in: orderIds } });
-      return true;
-    } catch (e) {
-      console.warn('Mongo deleteOrders error:', e);
-      return false;
-    }
+    await OrderModel.deleteMany({
+      orderId: { $in: orderIds },
+      $or: [
+        { status: { $in: ['COMPLETED', 'CANCELLED'] } },
+        { status: { $nin: ['PAID_VERIFIED', 'PREPARING', 'READY_FOR_PICKUP'] }, 'payment.verificationStatus': { $ne: 'VERIFIED' } }
+      ]
+    });
   }
-  
-  await ensureLocalSeed();
-  try {
-    const list = JSON.parse(fs.readFileSync(ordersFile, 'utf8'));
-    const filtered = list.filter((o: any) => !orderIds.includes(o.orderId));
-    fs.writeFileSync(ordersFile, JSON.stringify(filtered, null, 2));
-    return true;
-  } catch {
-    return false;
-  }
+  else writeLocal(ordersFile, all.filter(o => !orderIds.includes(o.orderId)));
+  return [];
 };
 
 export const updateOrderStatusInDb = async (
@@ -785,48 +738,60 @@ export const updateOrderStatusInDb = async (
   notionUpdates?: { pageId?: string; pageUrl?: string },
   onlyFrom?: OrderStatus[] // change nothing and return null unless the order has one of these statuses
 ): Promise<OrderDocument | null> => {
+  const payment = Object.entries(paymentUpdates || {}).filter(([, value]) => value !== undefined);
   if (isMongoConnected) {
-    try {
-      const updatePayload: any = { updatedAt: new Date() };
-      if (status) updatePayload.status = status;
-      for (const [key, value] of Object.entries(paymentUpdates || {})) {
-        if (value !== undefined) updatePayload[`payment.${key}`] = value;
-      }
-      if (notionUpdates?.pageId) updatePayload['notion.pageId'] = notionUpdates.pageId;
-      if (notionUpdates?.pageUrl) updatePayload['notion.pageUrl'] = notionUpdates.pageUrl;
+    const updatePayload: any = { updatedAt: new Date() };
+    if (status) updatePayload.status = status;
+    for (const [key, value] of payment) updatePayload[`payment.${key}`] = value;
+    if (notionUpdates?.pageId) updatePayload['notion.pageId'] = notionUpdates.pageId;
+    if (notionUpdates?.pageUrl) updatePayload['notion.pageUrl'] = notionUpdates.pageUrl;
 
-      const updated = await OrderModel.findOneAndUpdate(
-        onlyFrom ? { orderId, status: { $in: onlyFrom } } : { orderId },
-        { $set: updatePayload },
-        { new: true }
-      ).lean();
-
-      return updated ? { ...updated, _id: String(updated._id), id: String(updated._id) } as OrderDocument : null;
-    } catch (e) {
-      console.warn('Mongo order status update error:', e);
-    }
+    const updated = await OrderModel.findOneAndUpdate(
+      onlyFrom ? { orderId, status: { $in: onlyFrom } } : { orderId },
+      { $set: updatePayload },
+      { returnDocument: 'after' }
+    ).lean();
+    return updated ? withId(updated) : null;
   }
 
   await ensureLocalSeed();
-  try {
-    const orders: OrderDocument[] = JSON.parse(fs.readFileSync(ordersFile, 'utf8'));
-    const idx = orders.findIndex(o => o.orderId.toLowerCase() === orderId.toLowerCase());
-    if (idx !== -1 && (!onlyFrom || onlyFrom.includes(orders[idx].status))) {
-      if (status) orders[idx].status = status;
-      orders[idx].updatedAt = new Date().toISOString();
-      for (const [key, value] of Object.entries(paymentUpdates || {})) {
-        if (value !== undefined) (orders[idx].payment as any)[key] = value;
-      }
-      if (notionUpdates?.pageId) {
-        orders[idx].notion = { ...orders[idx].notion, pageId: notionUpdates.pageId, pageUrl: notionUpdates.pageUrl };
-      }
-      fs.writeFileSync(ordersFile, JSON.stringify(orders, null, 2));
-      return orders[idx];
-    }
-  } catch (err) {
-    console.error('Failed to update local order:', err);
+  const orders = readLocal<OrderDocument>(ordersFile);
+  const order = orders.find(o => o.orderId === orderId);
+  if (!order || (onlyFrom && !onlyFrom.includes(order.status))) return null;
+  if (status) order.status = status;
+  order.updatedAt = new Date().toISOString();
+  Object.assign(order.payment, Object.fromEntries(payment));
+  if (notionUpdates?.pageId) order.notion = { ...order.notion, pageId: notionUpdates.pageId, pageUrl: notionUpdates.pageUrl };
+  writeLocal(ordersFile, orders);
+  return order;
+};
+
+/** Saves the Razorpay order only if the order still has the one it had before (`instead`), so two requests can't each keep their own. */
+export const saveRazorpayOrderId = async (orderId: string, razorpayOrderId: string, test: boolean, instead?: string): Promise<void> => {
+  if (isMongoConnected) {
+    await OrderModel.updateOne({ orderId, 'payment.razorpayOrderId': instead ?? null }, { $set: { 'payment.razorpayOrderId': razorpayOrderId, 'payment.test': test } });
+    return;
   }
-  return null;
+  const orders = readLocal<OrderDocument>(ordersFile);
+  const order = orders.find(o => o.orderId === orderId);
+  if (!order || order.payment.razorpayOrderId !== instead) return;
+  Object.assign(order.payment, { razorpayOrderId, test });
+  writeLocal(ordersFile, orders);
+};
+
+type OrderFlag = 'emailSentToCustomer' | 'emailSentToAdmin' | 'whatsappSent' | 'refundNoticeSent';
+
+/** Sets a one-time flag on an order. True only for the one caller that changed it, so a message goes out once. */
+export const flagOrder = async (orderId: string, flag: OrderFlag, value = true): Promise<boolean> => {
+  if (isMongoConnected) {
+    return !!(await OrderModel.findOneAndUpdate({ orderId, [flag]: { $ne: value } }, { $set: { [flag]: value } }).lean());
+  }
+  const orders = readLocal<OrderDocument>(ordersFile);
+  const order = orders.find(o => o.orderId === orderId);
+  if (!order || Boolean(order[flag]) === value) return false;
+  order[flag] = value;
+  writeLocal(ordersFile, orders);
+  return true;
 };
 
 // --- Customer User Helpers ---
@@ -834,129 +799,23 @@ export const updateOrderStatusInDb = async (
 export const findUserByEmail = async (email: string): Promise<CustomerUserDocument | null> => {
   const cleanEmail = email.trim().toLowerCase();
   if (isMongoConnected) {
-    try {
-      const user = await UserModel.findOne({ email: cleanEmail }).lean();
-      return user ? { ...user, _id: String(user._id), id: String(user._id) } as CustomerUserDocument : null;
-    } catch (e) {
-      console.warn('Mongo findUserByEmail error:', e);
-    }
+    const user = await UserModel.findOne({ email: cleanEmail }).lean();
+    return user ? withId(user) : null;
   }
   await ensureLocalSeed();
-  try {
-    const users: CustomerUserDocument[] = JSON.parse(fs.readFileSync(usersFile, 'utf8'));
-    return users.find(u => u.email.toLowerCase() === cleanEmail) || null;
-  } catch {
-    return null;
-  }
+  return readLocal<CustomerUserDocument>(usersFile).find(u => u.email.toLowerCase() === cleanEmail) || null;
 };
 
 export const findUserById = async (id: string): Promise<CustomerUserDocument | null> => {
   if (isMongoConnected) {
-    try {
-      const user = await UserModel.findById(id).lean();
-      return user ? { ...user, _id: String(user._id), id: String(user._id) } as CustomerUserDocument : null;
-    } catch (e) {
-      console.warn('Mongo findUserById error:', e);
-    }
+    const user = mongoose.isValidObjectId(id) ? await UserModel.findById(id).lean() : null;
+    return user ? withId(user) : null;
   }
   await ensureLocalSeed();
-  try {
-    const users: CustomerUserDocument[] = JSON.parse(fs.readFileSync(usersFile, 'utf8'));
-    return users.find(u => u.id === id || u._id === id) || null;
-  } catch {
-    return null;
-  }
+  return readLocal<CustomerUserDocument>(usersFile).find(u => u.id === id || u._id === id) || null;
 };
 
-export const createOrUpdateGoogleUser = async (data: {
-  name: string;
-  email: string;
-  googleId?: string;
-  avatarUrl?: string;
-  password?: string;
-  phone?: string;
-  rollNumber?: string;
-  college?: string;
-}): Promise<CustomerUserDocument> => {
-  const cleanEmail = data.email.trim().toLowerCase();
-  let passwordHash: string | undefined = undefined;
-  if (data.password && data.password.trim().length >= 4) {
-    passwordHash = await bcrypt.hash(data.password.trim(), 10);
-  }
-
-  if (isMongoConnected) {
-    try {
-      const existing = await UserModel.findOne({ email: cleanEmail });
-      if (existing) {
-        if (data.name) existing.name = data.name;
-        if (data.googleId) existing.googleId = data.googleId;
-        if (data.avatarUrl) existing.avatarUrl = data.avatarUrl;
-        if (data.phone) existing.phone = data.phone;
-        if (data.rollNumber) existing.rollNumber = data.rollNumber;
-        if (data.college) existing.college = data.college;
-        if (passwordHash) existing.passwordHash = passwordHash;
-        await existing.save();
-        const obj = existing.toObject();
-        return { ...obj, _id: String(obj._id), id: String(obj._id) } as CustomerUserDocument;
-      } else {
-        const created = await UserModel.create({
-          name: data.name,
-          email: cleanEmail,
-          googleId: data.googleId,
-          avatarUrl: data.avatarUrl,
-          phone: data.phone || '',
-          rollNumber: data.rollNumber || '',
-          college: data.college || '',
-          passwordHash: passwordHash || '',
-          role: 'customer'
-        });
-        const obj = created.toObject();
-        return { ...obj, _id: String(obj._id), id: String(obj._id) } as CustomerUserDocument;
-      }
-    } catch (e: any) {
-      // Two sign-in requests raced to create the same user: the other one won, so update that record
-      if (e?.code === 11000) return createOrUpdateGoogleUser(data);
-      console.error('Mongo createOrUpdateGoogleUser error:', e);
-      throw e;
-    }
-  }
-
-  await ensureLocalSeed();
-  const users: CustomerUserDocument[] = JSON.parse(fs.readFileSync(usersFile, 'utf8'));
-  const idx = users.findIndex(u => u.email.toLowerCase() === cleanEmail);
-  if (idx !== -1) {
-    if (data.name) users[idx].name = data.name;
-    if (data.googleId) users[idx].googleId = data.googleId;
-    if (data.avatarUrl) users[idx].avatarUrl = data.avatarUrl;
-    if (data.phone) users[idx].phone = data.phone;
-    if (data.rollNumber) users[idx].rollNumber = data.rollNumber;
-    if (data.college) users[idx].college = data.college;
-    if (passwordHash) users[idx].passwordHash = passwordHash;
-    users[idx].updatedAt = new Date().toISOString();
-    fs.writeFileSync(usersFile, JSON.stringify(users, null, 2));
-    return users[idx];
-  } else {
-    const newUser: CustomerUserDocument = {
-      id: `usr-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      _id: `usr-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      name: data.name,
-      email: cleanEmail,
-      googleId: data.googleId,
-      avatarUrl: data.avatarUrl,
-      phone: data.phone || '',
-      rollNumber: data.rollNumber || '',
-      college: data.college || '',
-      passwordHash: passwordHash || '',
-      role: 'customer',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    };
-    users.push(newUser);
-    fs.writeFileSync(usersFile, JSON.stringify(users, null, 2));
-    return newUser;
-  }
-};
-
+/** Throws an error with code 11000 when the email already has an account. */
 export const createCustomerUser = async (data: {
   name: string;
   email: string;
@@ -965,142 +824,106 @@ export const createCustomerUser = async (data: {
   rollNumber?: string;
   college?: string;
   avatarUrl?: string;
+  googleId?: string;
+  emailConfirmed?: boolean;
 }): Promise<CustomerUserDocument> => {
-  const cleanEmail = data.email.trim().toLowerCase();
-  let passwordHash = '';
-  if (data.password && data.password.trim()) {
-    passwordHash = await bcrypt.hash(data.password.trim(), 10);
-  }
-
-  if (isMongoConnected) {
-    try {
-      const created = await UserModel.create({
-        name: data.name.trim(),
-        email: cleanEmail,
-        passwordHash,
-        phone: data.phone?.trim() || '',
-        rollNumber: data.rollNumber?.trim() || '',
-        college: data.college?.trim() || '',
-        avatarUrl: data.avatarUrl || '',
-        role: 'customer'
-      });
-      const obj = created.toObject();
-      return { ...obj, _id: String(obj._id), id: String(obj._id) } as CustomerUserDocument;
-    } catch (e) {
-      console.error('Mongo createCustomerUser error:', e);
-      throw e;
-    }
-  }
-
-  await ensureLocalSeed();
-  const users: CustomerUserDocument[] = JSON.parse(fs.readFileSync(usersFile, 'utf8'));
-  const newUser: CustomerUserDocument = {
-    id: `usr-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-    _id: `usr-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+  const { password, ...rest } = data;
+  const user = {
+    ...rest,
     name: data.name.trim(),
-    email: cleanEmail,
-    passwordHash,
+    email: data.email.trim().toLowerCase(),
+    passwordHash: password?.trim() ? await bcrypt.hash(password.trim(), 10) : '',
     phone: data.phone?.trim() || '',
     rollNumber: data.rollNumber?.trim() || '',
     college: data.college?.trim() || '',
     avatarUrl: data.avatarUrl || '',
-    role: 'customer',
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
+    role: 'customer' as const
   };
-  users.push(newUser);
-  fs.writeFileSync(usersFile, JSON.stringify(users, null, 2));
+  if (isMongoConnected) return withId((await UserModel.create(user)).toObject());
+
+  await ensureLocalSeed();
+  const users = readLocal<CustomerUserDocument>(usersFile);
+  if (users.some(u => u.email.toLowerCase() === user.email)) throw duplicateError('email');
+  const id = `usr-${crypto.randomUUID()}`;
+  const newUser: CustomerUserDocument = { ...user, id, _id: id, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+  writeLocal(usersFile, [...users, newUser]);
   return newUser;
 };
 
-export const updateAdminPassword = async (id: string, newPassword: string): Promise<AdminDocument | null> => {
-  const passwordHash = await bcrypt.hash(newPassword, 10);
-  if (isMongoConnected) {
-    // Errors are thrown: saving to a local file instead would report a change that never happened
-    const admin = await AdminModel.findByIdAndUpdate(id, { $set: { passwordHash } }, { new: true }).lean();
-    return admin ? { ...admin, _id: String(admin._id), id: String(admin._id) } as AdminDocument : null;
-  }
-  await ensureLocalSeed();
-  const admins: AdminDocument[] = JSON.parse(fs.readFileSync(adminsFile, 'utf8'));
-  const admin = admins.find(a => a.id === id || a._id === id);
-  if (!admin) return null;
-  admin.passwordHash = passwordHash;
-  fs.writeFileSync(adminsFile, JSON.stringify(admins, null, 2));
-  return admin;
-};
-
-export const updateUserPassword = async (userId: string, newPassword: string): Promise<boolean> => {
-  const passwordHash = await bcrypt.hash(newPassword.trim(), 10);
-  if (isMongoConnected) {
+/** Finds or creates the account for an email that Google has just confirmed. */
+export const createOrUpdateGoogleUser = async (data: {
+  name: string;
+  email: string;
+  googleId?: string;
+  avatarUrl?: string;
+  password?: string;
+  phone?: string;
+  rollNumber?: string;
+}): Promise<CustomerUserDocument> => {
+  const existing = await findUserByEmail(data.email);
+  if (!existing) {
     try {
-      const updated = await UserModel.findByIdAndUpdate(userId, { $set: { passwordHash } });
-      return !!updated;
-    } catch (e) {
-      console.warn('Mongo updateUserPassword error:', e);
+      return await createCustomerUser({ ...data, emailConfirmed: true });
+    } catch (e: any) {
+      // Two sign-in requests raced to create the same user: the other one won, so update that record
+      if (e?.code === 11000) return createOrUpdateGoogleUser(data);
+      throw e;
     }
   }
-  await ensureLocalSeed();
-  const users: CustomerUserDocument[] = JSON.parse(fs.readFileSync(usersFile, 'utf8'));
-  const idx = users.findIndex(u => u.id === userId || u._id === userId);
-  if (idx !== -1) {
-    users[idx].passwordHash = passwordHash;
-    users[idx].updatedAt = new Date().toISOString();
-    fs.writeFileSync(usersFile, JSON.stringify(users, null, 2));
-    return true;
+  const updates: Partial<CustomerUserDocument> = { emailConfirmed: true };
+  if (data.googleId) updates.googleId = data.googleId;
+  if (data.avatarUrl) updates.avatarUrl = data.avatarUrl;
+  // The saved name is the customer's own choice. "Student" is only our stand-in for a missing one.
+  if (!existing.name || existing.name === 'Student') updates.name = data.name;
+  // First time the email is confirmed: only the person Google confirmed keeps access
+  if (!existing.emailConfirmed && existing.passwordHash) {
+    updates.passwordHash = '';
+    updates.sessionVersion = (existing.sessionVersion || 0) + 1;
+    // Whoever set the password may have typed these too, and the shop calls this number
+    updates.phone = '';
+    updates.rollNumber = '';
   }
-  return false;
+  // Changed meanwhile, e.g. a new password at the same moment: look at the account again
+  return await updateUserProfile(String(existing.id || existing._id), updates, existing.sessionVersion || 0) || createOrUpdateGoogleUser(data);
 };
 
 export const updateUserProfile = async (
   userId: string, 
-  updates: Partial<CustomerUserDocument>
+  updates: Partial<CustomerUserDocument>,
+  onlyVersion?: number // change nothing and return null unless the account still has this sessionVersion
 ): Promise<CustomerUserDocument | null> => {
   if (isMongoConnected) {
-    try {
-      const updated = await UserModel.findByIdAndUpdate(
-        userId, 
-        { $set: updates }, 
-        { new: true }
-      ).lean();
-      return updated ? { ...updated, _id: String(updated._id), id: String(updated._id) } as CustomerUserDocument : null;
-    } catch (e) {
-      console.warn('Mongo updateUserProfile error:', e);
-    }
+    const updated = await UserModel.findOneAndUpdate(
+      { _id: userId, ...(onlyVersion !== undefined && { sessionVersion: onlyVersion || { $in: [0, null] } }) }, // null: never set
+      { $set: updates },
+      { returnDocument: 'after' }
+    ).lean();
+    return updated ? withId(updated) : null;
   }
   await ensureLocalSeed();
-  const users: CustomerUserDocument[] = JSON.parse(fs.readFileSync(usersFile, 'utf8'));
+  const users = readLocal<CustomerUserDocument>(usersFile);
   const idx = users.findIndex(u => u.id === userId || u._id === userId);
-  if (idx !== -1) {
-    users[idx] = { ...users[idx], ...updates, updatedAt: new Date().toISOString() };
-    fs.writeFileSync(usersFile, JSON.stringify(users, null, 2));
-    return users[idx];
-  }
-  return null;
+  if (idx === -1 || (onlyVersion !== undefined && (users[idx].sessionVersion || 0) !== onlyVersion)) return null;
+  users[idx] = { ...users[idx], ...updates, updatedAt: new Date().toISOString() };
+  writeLocal(usersFile, users);
+  return users[idx];
 };
 
-// Matches on account id or email, never phone: anyone can register with someone else's number.
-export const getOrdersForCustomer = async (email: string, userId?: string): Promise<OrderDocument[]> => {
-  const cleanEmail = email.trim().toLowerCase();
-
+// Matches on account id, never phone: anyone can register with someone else's number. Orders without an
+// account are matched by email, so pass the email only when it is confirmed to belong to this customer.
+export const getOrdersForCustomer = async (confirmedEmail: string, userId?: string): Promise<OrderDocument[]> => {
+  const email = confirmedEmail.trim().toLowerCase();
   if (isMongoConnected) {
-    try {
-      const query: any = { $or: [{ 'customer.email': cleanEmail }] };
-      if (userId) query.$or.push({ userId });
-      const list = await OrderModel.find(query).sort({ createdAt: -1 }).lean();
-      return list.map((o: any) => ({ ...o, _id: String(o._id), id: String(o._id) })) as OrderDocument[];
-    } catch (e) {
-      console.warn('Mongo getOrdersForCustomer error:', e);
-    }
+    const any: any[] = [];
+    if (email) any.push({ 'customer.email': email, userId: null }); // null also matches a missing userId
+    if (userId) any.push({ userId });
+    if (!any.length) return [];
+    const list = await OrderModel.find({ $or: any }).sort({ createdAt: -1 }).lean();
+    return list.map(o => withId<OrderDocument>(o));
   }
-
   await ensureLocalSeed();
-  try {
-    const orders: OrderDocument[] = JSON.parse(fs.readFileSync(ordersFile, 'utf8'));
-    return orders.filter(o =>
-      o.customer.email.toLowerCase() === cleanEmail ||
-      (userId && o.userId === userId)
-    ).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-  } catch {
-    return [];
-  }
+  return readLocal<OrderDocument>(ordersFile).filter(o =>
+    (email && !o.userId && o.customer.email.toLowerCase() === email) ||
+    (userId && o.userId === userId)
+  ).sort(newestFirst);
 };

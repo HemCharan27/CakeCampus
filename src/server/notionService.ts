@@ -1,5 +1,6 @@
 import { Client } from '@notionhq/client';
 import { OrderDocument, OrderStatus } from './types.js';
+import { withTimeout } from './withTimeout.js';
 
 let notionClient: Client | null = null;
 const NOTION_API_KEY = process.env.NOTION_TOKEN || process.env.NOTION_API_KEY;
@@ -9,7 +10,7 @@ if (NOTION_API_KEY) {
   notionClient = new Client({ auth: NOTION_API_KEY });
   console.log('📘 Notion client initialized.');
 } else {
-  console.log('ℹ️ Notion token not set. Notion database sync will operate in log-only mirror mode.');
+  console.log('ℹ️ Notion token not set. Orders will not be copied to Notion.');
 }
 
 const statusToNotionMap: Record<OrderStatus, string> = {
@@ -42,11 +43,7 @@ export const createNotionOrderRow = async (
   order: OrderDocument
 ): Promise<{ pageId?: string; pageUrl?: string }> => {
   if (!notionClient || !NOTION_DATABASE_ID) {
-    console.log(`[Notion Mirror - Mock] Created entry for ${order.orderId} (Status: ${statusToNotionMap[order.status]})`);
-    return {
-      pageId: `mock-notion-page-${order.orderId}`,
-      pageUrl: `https://notion.so/cakecampus-orders#${order.orderId}`
-    };
+    return {}; // no made-up page link: the admin page would show a button that leads nowhere
   }
 
   try {
@@ -58,7 +55,7 @@ export const createNotionOrderRow = async (
       ? `${process.env.APP_URL}/admin?orderId=${order.orderId}` 
       : `http://localhost:3000/admin?orderId=${order.orderId}`;
 
-    const response: any = await notionClient.pages.create({
+    const response: any = await withTimeout(notionClient.pages.create({
       parent: { database_id: NOTION_DATABASE_ID },
       properties: {
         'Order ID': {
@@ -84,7 +81,7 @@ export const createNotionOrderRow = async (
         },
         'Items Summary': {
           rich_text: [
-            { text: { content: formatItemsSummary(order.items) } }
+            { text: { content: formatItemsSummary(order.items).slice(0, 2000) } }
           ]
         },
         'Customer Name': {
@@ -115,14 +112,11 @@ export const createNotionOrderRow = async (
             { text: { content: order.payment.utr || 'Pending' } }
           ]
         },
-        'Payment Proof': {
-          url: order.payment.screenshotUrl || null
-        },
         'Admin Link': {
           url: adminUrl
         }
       }
-    });
+    }));
 
     console.log(`✅ Notion row created for order ${order.orderId} (Page ID: ${response.id})`);
     return {
@@ -146,8 +140,7 @@ export const updateNotionOrderStatus = async (
   newStatus: OrderStatus,
   extraDetails?: { utr?: string }
 ): Promise<boolean> => {
-  if (!pageId || pageId.startsWith('mock-notion-page')) {
-    console.log(`[Notion Mirror - Mock] Updated status for page ${pageId} to "${statusToNotionMap[newStatus]}"`);
+  if (!pageId || pageId.startsWith('mock-notion-page')) { // older orders have a made-up page
     return true;
   }
 
@@ -172,10 +165,10 @@ export const updateNotionOrderStatus = async (
       };
     }
 
-    await notionClient.pages.update({
+    await withTimeout(notionClient.pages.update({
       page_id: pageId,
       properties
-    });
+    }));
 
     console.log(`✅ Notion page ${pageId} updated with status "${statusToNotionMap[newStatus]}"`);
     return true;

@@ -5,7 +5,6 @@
   "type": "module",
   "allowScripts": {
     "@firebase/util": true,
-    "@google/genai": true,
     "esbuild": true,
     "protobufjs": true
   },
@@ -15,12 +14,12 @@
     "server:dev": "tsx watch server.ts",
     "build": "vite build",
     "preview": "vite preview",
-    "clean": "rm -rf dist server.js",
+    "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
+    "test": "tsx src/cart.test.ts && tsx src/menuSearch.test.ts && tsx test-e2e.ts && tsx test-security.ts",
     "test:e2e": "tsx test-e2e.ts"
   },
   "dependencies": {
-    "@google/genai": "^2.4.0",
     "@notionhq/client": "^5.26.0",
     "@tailwindcss/vite": "^4.1.14",
     "@types/canvas-confetti": "^1.9.0",
@@ -36,8 +35,6 @@
     "lucide-react": "^0.546.0",
     "luxon": "^3.7.2",
     "mongoose": "^9.9.4",
-    "motion": "^12.23.24",
-    "nodemailer": "^10.0.16",
     "razorpay": "^2.9.8",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
@@ -55,14 +52,10 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/luxon": "^3.7.5",
     "@types/node": "^22.20.1",
-    "@types/nodemailer": "^6.4.17",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.5",
-    "autoprefixer": "^10.4.21",
-    "esbuild": "^0.25.0",
     "tailwindcss": "^4.1.14",
     "tsx": "^4.21.0",
-    "typescript": "~5.8.2",
-    "vite": "^6.2.3"
+    "typescript": "~5.8.2"
   }
 }

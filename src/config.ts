@@ -19,12 +19,53 @@ const isDevMode = typeof import.meta !== 'undefined' && import.meta.env ? import
 
 export const API_BASE = normalizeApiBase(envApiUrl, isDevMode);
 
-export function formatApiError(err: any, fallback = 'Server connection error.'): string {
+const TROUBLE = 'Something went wrong on our side. Please wait a minute and try again.';
+
+/** Errors the browser raises itself (no connection, too slow, an answer that isn't ours) are technical text: never show it */
+export function formatApiError(err: any, fallback = TROUBLE): string {
   const msg = err?.message || (typeof err === 'string' ? err : '');
-  if (!msg || msg === 'Failed to fetch' || msg.includes('Failed to fetch') || msg.includes('NetworkError') || msg.includes('Load failed')) {
+  if (['TypeError', 'TimeoutError', 'AbortError', 'SyntaxError'].includes(err?.name) || /failed to fetch|networkerror|load failed/i.test(msg)) {
     return 'We couldn’t reach CakeCampus. Check your connection and try again.';
   }
   return msg || fallback;
+}
+
+/** An error whose message can be shown to a customer. status is 0 when no answer came. */
+export type ApiError = Error & { status: number; code?: string; data?: any };
+
+/** Calls our API with a time limit. Anything but a success throws an ApiError. */
+export async function api(path: string, { token, body, method = body ? 'POST' : 'GET', timeout = 20_000 }: { token?: string | null; body?: unknown; method?: string; timeout?: number } = {}): Promise<any> {
+  const fail = (message: string, status: number): ApiError => Object.assign(new Error(message), { status, code: data?.code, data });
+  let res: Response | undefined;
+  let data: any;
+  try {
+    res = await fetch(API_BASE + path, {
+      method,
+      headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(timeout)
+    });
+    data = await res.json();
+  } catch (err) {
+    throw res && !res.ok ? fail(TROUBLE, res.status) : fail(formatApiError(err), 0);
+  }
+  if (!res.ok) throw fail(data?.error || TROUBLE, res.status);
+  return data;
+}
+
+export const formatPrice = (amount: number) => `₹${Math.round(amount).toLocaleString('en-IN')}`;
+
+// The fixed amount added to every order. Rename it here and it changes on every page.
+export const CHARGE_LABEL = 'Campus handling charge';
+
+// Most of one item in an order, and how far ahead a pickup can be booked (the server enforces both)
+export const MAX_QTY = 20;
+const MAX_DAYS_AHEAD = 30;
+
+/** The 10 digits of an Indian mobile number typed in any usual way, or null if it isn't one */
+export function normalizePhone(raw: string): string | null {
+  const digits = raw.replace(/[\s()+-]/g, '').replace(/^91(?=\d{10}$)|^0(?=\d{10}$)/, '');
+  return /^[6-9]\d{9}$/.test(digits) ? digits : null;
 }
 
 // Orders for a day close at 6 PM IST the day before (the server enforces the same rule)
@@ -38,6 +79,7 @@ export function orderDeadline(now: DateTime = DateTime.now()) {
     pickupDay: closed ? pickup.toFormat('cccc') : 'tomorrow',
     timeLeft: minutes >= 60 ? `${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}m` : ''}` : `${minutes}m`,
     earliestPickup: pickup.toFormat('yyyy-MM-dd'),
+    latestPickup: ist.plus({ days: MAX_DAYS_AHEAD }).toFormat('yyyy-MM-dd'),
     text: closed ? `Order by 6 PM tomorrow for pickup on ${pickup.toFormat('cccc')}` : 'Order by 6 PM today for pickup tomorrow'
   };
 }

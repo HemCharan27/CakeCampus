@@ -4,19 +4,20 @@ import { SUPPORT } from '../config';
 import { ScreenType } from '../types';
 
 const LINKS: [ScreenType, string][] = [
-  ['catalog', 'Menu'], ['track', 'My orders'], ['about', 'About'], ['contact', 'Help and contact'], ['admin', 'Admin']
+  ['catalog', 'Menu'], ['track', 'My orders'], ['about', 'About'], ['contact', 'Help and contact'], ['policies', 'Refunds and policies'], ['admin', 'Admin']
 ];
 
 export const Footer: React.FC = () => {
-  const { currentScreen, setCurrentScreen, selectedCollege } = useApp();
+  const { currentScreen, setCurrentScreen, selectedCollege, cakes } = useApp();
+  const hasBiscuits = cakes.some(c => c.itemType === 'biscuit' && c.isAvailable !== false);
   const link = 'min-h-11 md:min-h-8 inline-flex items-center hover:text-ink hover:underline underline-offset-4';
   return (
     // Phones show it at the end of the home page only; the other screens end like an app does
     <footer className={`bg-blush text-muted pb-36 md:pb-0 ${currentScreen === 'home' ? '' : 'hidden md:block'}`}>
-      <div className="max-w-7xl mx-auto px-5 sm:px-8 py-9 md:py-14 grid gap-6 md:grid-cols-[1.3fr_1fr_1fr_1fr]">
+      <div className="max-w-7xl mx-auto px-5 sm:px-8 py-9 md:py-14 grid grid-cols-1 gap-6 md:grid-cols-[1.3fr_1fr_1fr_1fr]">
         <div>
-          <p className="font-serif text-3xl text-ink">CakeCampus</p>
-          <p className="mt-1">Fresh cakes and biscuits, collected on your campus.</p>
+          <p className="font-serif leading-9 text-[min(1.875rem,14vw)] text-ink">CakeCampus</p>
+          <p className="mt-1">Fresh cakes{hasBiscuits && ' and biscuits'}, collected on your campus.</p>
         </div>
         <nav aria-label="Footer" className="grid grid-cols-2 md:grid-cols-1 justify-items-start">
           {LINKS.map(([screen, label]) => <button key={screen} onClick={() => setCurrentScreen(screen)} className={link}>{label}</button>)}

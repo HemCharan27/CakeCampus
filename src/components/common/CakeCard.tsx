@@ -5,10 +5,10 @@ import { DietaryBadge } from './DietaryBadge';
 import { AddToCart } from './AddToCart';
 
 export const CakeCard: React.FC<{ item: CakeItem; className?: string }> = ({ item, className = '' }) => {
-  const { setSelectedCake, setCurrentScreen } = useApp();
+  const { openCake, formatPrice } = useApp();
   return (
     <article className={`flex flex-col ${className}`}>
-      <button onClick={() => { setSelectedCake(item); setCurrentScreen('cake-detail'); }} className="relative text-left rounded-3xl">
+      <button onClick={() => openCake(item)} className="relative text-left rounded-3xl">
         <span className="block w-full aspect-5/4 rounded-3xl overflow-hidden bg-blush">
           <img src={item.images[0]} alt="" loading="lazy" className="w-full h-full object-cover" />
         </span>
@@ -16,7 +16,7 @@ export const CakeCard: React.FC<{ item: CakeItem; className?: string }> = ({ ite
         <span className="block font-serif text-[1.4rem] leading-tight mt-3.5">{item.name}</span>
       </button>
       <div className="mt-2 flex items-center justify-between gap-3">
-        <p>{item.weights.length > 1 && <span className="text-muted">From </span>}<span className="text-lg font-bold">₹{Math.min(...item.weights.map(w => w.price))}</span></p>
+        <p>{item.weights.length > 1 && <span className="text-muted">From </span>}<span className="text-lg font-bold">{formatPrice(Math.min(...item.weights.map(w => w.price)))}</span></p>
         <AddToCart item={item} />
       </div>
     </article>

@@ -59,6 +59,8 @@ export interface CustomerUserDocument {
   passwordHash?: string;
   googleId?: string;
   avatarUrl?: string;
+  emailConfirmed?: boolean; // Google has proven that this person owns the email
+  sessionVersion?: number; // raised to sign out every device; missing means 0
   role: 'customer';
   createdAt?: string | Date;
   updatedAt?: string | Date;
@@ -112,17 +114,16 @@ export interface CustomerDetails {
 
 export interface PaymentDetails {
   method: 'UPI_QR' | 'RAZORPAY';
-  upiId: string;
-  payeeName: string;
-  upiNote: string;
-  utr?: string;
-  screenshotUrl?: string;
+  upiId?: string; // only on orders from before Razorpay, which were paid straight to this UPI ID
+  utr?: string; // the bank's reference
   razorpayOrderId?: string;
   razorpayPaymentId?: string;
   submittedAt?: string | Date;
   verifiedAt?: string | Date;
   verifiedByAdminId?: string;
   rejectionReason?: string;
+  late?: boolean; // paid after the 6 PM cutoff
+  test?: boolean; // made with Razorpay's test keys: no real money
   verificationStatus: 'PENDING' | 'SUBMITTED' | 'VERIFIED' | 'REJECTED';
 }
 
@@ -136,7 +137,8 @@ export interface OrderDocument {
   _id?: string;
   id?: string;
   orderId: string; // human-friendly unique e.g. "CC-000123"
-  userId?: string; // account that placed the order, if signed in
+  userId?: string; // account that placed the order; missing on old orders
+  clientRequestId?: string;
   customer: CustomerDetails;
   college?: string;
   cakeMessage?: string;
@@ -151,6 +153,8 @@ export interface OrderDocument {
   notion?: NotionDetails;
   emailSentToCustomer?: boolean;
   emailSentToAdmin?: boolean;
+  whatsappSent?: boolean;
+  refundNoticeSent?: boolean;
   createdAt: string | Date;
   updatedAt: string | Date;
 }
@@ -162,6 +166,7 @@ export interface CreateOrderRequest {
   pickupDate: string; // "YYYY-MM-DD"
   items: {
     cakeId: string;
+    cakeName?: string; // only used to name a deleted cake in an error
     weightKey: string;
     flavourKey: string;
     toppingKeys?: string[];

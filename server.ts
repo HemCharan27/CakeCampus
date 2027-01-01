@@ -19,7 +19,7 @@ import {
   saveOrder, 
   findOrderByOrderId, 
   findOrdersForTracking, 
-  getAllOrders, 
+  getOrdersPage,
   deleteOrdersInDb,
   updateOrderStatusInDb,
   findAdminByEmail,
@@ -29,30 +29,33 @@ import {
   findUserById,
   createOrUpdateGoogleUser,
   createCustomerUser,
-  updateUserPassword,
   updateUserProfile,
   getOrdersForCustomer,
   getSettingValue,
   setSettingValue,
-  findOrderByUtr,
+  findOrderByRequest,
+  flagOrder,
+  countHit,
+  savePickupPoint,
   getColleges,
   createCollegeInDb,
   deleteCollegeInDb
 } from './src/server/models.js';
-import { paymentClosedReason, checkPickupCutoff, validateAndCalculateOrder } from './src/server/pricingAndCutoff.js';
+import { paymentClosedReason, pickupDateProblem, validateAndCalculateOrder, OrderError } from './src/server/pricingAndCutoff.js';
 import { createNotionOrderRow, updateNotionOrderStatus } from './src/server/notionService.js';
 import { appendToGoogleSheet } from './src/server/googleSheetsService.js';
-import { sendPaymentConfirmationEmails } from './src/server/emailService.js';
+import { sendPaymentConfirmationEmails, sendRejectionEmail } from './src/server/emailService.js';
 import { sendOrderConfirmedWhatsApp } from './src/server/whatsappService.js';
-import { razorpay, razorpayCheckout, confirmRazorpayOrder } from './src/server/razorpay.js';
+import { razorpay, paymentMode, createRazorpayOrder, razorpayCheckout, razorpayIdOf, confirmRazorpayOrder, paymentOnItsWay, keysRefused } from './src/server/razorpay.js';
 import Razorpay from 'razorpay';
 import { verifyFirebaseIdToken } from './src/server/firebaseAuth.js';
+import { COLLEGE } from './src/config.js';
 import { OrderDocument, OrderStatus, AdminDocument, CakeDocument, CustomerUserDocument } from './src/server/types.js';
 import {
-  sanitize, getError, validateEmail, validatePassword, validateName, validatePhone,
-  validateRollNumber, validateCollege, validateCakeMessage, validateUtr,
-  validateOrderId, validateDate, validateUrl, validateSafeText,
-  validateCollegeCode, validateUpiId, validatePrice,
+  sanitize, getError, validateEmail, validatePassword, validateNewPassword, validateName, nameFromGoogle, validatePhone,
+  validateRollNumber, validateCollege, validateCakeMessage,
+  validateDate, validateUrl, validateSafeText,
+  validateCollegeCode, validatePrice,
   validateOptionArray, validateWeightArray, validateImageData, imageMime, VResult
 } from './src/server/validation.js';
 
@@ -67,6 +70,7 @@ declare global {
   namespace Express {
     interface Request {
       admin?: AdminDocument;
+      mustChangePassword?: boolean;
       customer?: CustomerUserDocument;
       rawBody?: Buffer; // Razorpay signs the exact bytes it sent
     }
@@ -84,7 +88,7 @@ app.use(cors({
   origin: allowedOrigins,
   credentials: true,
   methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Admin-Password']
+  allowedHeaders: ['Content-Type', 'Authorization']
 }));
 
 app.use(express.json({ limit: '50mb', verify: (req, _res, body) => { (req as express.Request).rawBody = body; } }));
@@ -102,34 +106,39 @@ if (process.env.VERCEL) {
     if (!problem) return next();
     db = null; // try again on the next request
     console.error(`API unavailable: ${problem}`);
-    res.status(503).json({ error: `The server is not ready: ${problem}.` });
+    res.status(503).json({ error: 'CakeCampus has a short problem. Please try again in a minute.', code: 'TEMPORARY', detail: problem });
   });
 }
 
-// The /uploads route is still used for qr codes
-app.use('/uploads', express.static(path.resolve('./uploads')));
+const getPickupPoint = async (): Promise<string> =>
+  (await getColleges(true)).find(c => c.code === COLLEGE.code)?.pickupPoint || COLLEGE.pickupPoint;
 
-// UPI configuration from environment
-const CAMPUS_UPI_ID = process.env.CAMPUS_UPI_ID || 'cakecampus@okhdfcbank';
-const CAMPUS_UPI_PAYEE_NAME = process.env.CAMPUS_UPI_PAYEE_NAME || 'CakeCampus';
-
-// ponytail: simple in-memory rate limiter — replace with redis if multi-process
-const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
-const rateLimit = (windowMs: number, max: number) => (req: express.Request, res: express.Response, next: express.NextFunction) => {
+// Counts are kept in the database, so every server instance shares them (see countHit)
+const rateLimit = (name: string, windowMs: number, max: number): express.RequestHandler => async (req, res, next) => {
   // Prefer the account: behind a proxy or campus Wi-Fi many students share one IP.
-  const key = `${req.path}:${req.customer?.id || req.ip}`;
-  const now = Date.now();
-  const entry = rateLimitMap.get(key);
-  if (!entry || now > entry.resetAt) {
-    rateLimitMap.set(key, { count: 1, resetAt: now + windowMs });
-    return next();
-  }
-  if (entry.count >= max) {
-    return res.status(429).json({ error: 'Too many requests. Please try again later.' });
-  }
-  entry.count++;
-  next();
+  const who = req.customer?.id || req.admin?.id || req.ip;
+  if (await countHit(`${name}:${who}`, windowMs) <= max) return next();
+  res.status(429).json({ error: 'Too many tries. Please wait a little and try again.' });
 };
+
+// Wrong passwords: few per account from one address, and a looser limit per account from everywhere.
+// An address that has logged in to the account before skips the looser one, so strangers can't lock the owner out.
+const LOGIN_WINDOW = 15 * 60_000;
+const KNOWN_WINDOW = 30 * 24 * 60 * 60_000;
+const loginKeys = (scope: 'admin' | 'customer', email: string, ip = '') => ({
+  own: `login:${scope}:${email}:${ip}`, address: `login:${scope}:${ip}`, account: `login:${scope}:${email}`, known: `known:${scope}:${email}:${ip}`
+});
+const loginBlocked = async (keys: ReturnType<typeof loginKeys>): Promise<boolean> =>
+  await countHit(keys.own, LOGIN_WINDOW) > 10 ||
+  await countHit(keys.address, LOGIN_WINDOW) > 100 ||
+  (await countHit(keys.account, LOGIN_WINDOW) > 500 && await countHit(keys.known, KNOWN_WINDOW, 0) === 0);
+// Only wrong passwords count, so a correct one takes its own try back
+const loginSucceeded = ({ own, address, account, known }: ReturnType<typeof loginKeys>) => Promise.all([
+  ...[own, address, account].map(key => countHit(key, LOGIN_WINDOW, -1)), countHit(known, KNOWN_WINDOW)
+]);
+
+// Hash of the old built-in first password. An admin account that still uses it must choose a new one.
+const KNOWN_PASSWORD_HASH = '$2b$10$rxYIHkeijTRLjtrMdnpa6uND40MslyL7.EVupHmVFHCy.yleyYU9m';
 
 // Generate unique human-friendly Order ID e.g. "CC-000123"
 const generateOrderId = (): string => {
@@ -140,9 +149,9 @@ const generateOrderId = (): string => {
 const passwordStamp = (admin: AdminDocument) =>
   crypto.createHash('sha256').update(admin.passwordHash).digest('hex').slice(0, 16);
 
-const startAdminSession = (res: express.Response, admin: AdminDocument): string => {
+const startAdminSession = (res: express.Response, admin: AdminDocument, mustChange = false): string => {
   const token = jwt.sign(
-    { adminId: admin.id || admin._id, email: admin.email, role: admin.role, pw: passwordStamp(admin) },
+    { adminId: admin.id || admin._id, email: admin.email, role: admin.role, pw: passwordStamp(admin), mustChange },
     JWT_SECRET,
     { expiresIn: '7d' }
   );
@@ -157,6 +166,10 @@ const startAdminSession = (res: express.Response, admin: AdminDocument): string 
   return token;
 };
 
+const readToken = (token: string): any => {
+  try { return jwt.verify(token, JWT_SECRET); } catch { return null; } // invalid or expired
+};
+
 // Authentication Middleware for Admin
 const requireAdminAuth = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
   let token = req.cookies?.admin_token;
@@ -165,53 +178,27 @@ const requireAdminAuth = async (req: express.Request, res: express.Response, nex
     token = authHeader.substring(7);
   }
 
-  // Backward compatibility with admin password header
-  const legacyPassword = req.headers['x-admin-password'];
-  if (!token && legacyPassword && legacyPassword === process.env.ADMIN_PASSWORD) {
-    req.admin = {
-      id: 'legacy-admin',
-      name: 'Campus Administrator',
-      email: 'admin@cakecampus.edu',
-      passwordHash: '',
-      role: 'superadmin'
-    };
-    return next();
-  }
-
   if (!token) {
     return res.status(401).json({ error: 'Unauthorized: Admin authentication token required.' });
   }
 
-  try {
-    const decoded: any = jwt.verify(token, JWT_SECRET);
-    // Customer tokens share the same secret, so only accept tokens issued by admin login.
-    if (!decoded.adminId) {
-      return res.status(401).json({ error: 'Unauthorized: Admin authentication token required.' });
-    }
-    const admin = await getAdminById(decoded.adminId) || await findAdminByEmail(decoded.email);
-    if (!admin) {
-      return res.status(401).json({ error: 'Unauthorized: Admin account no longer exists.' });
-    }
-    if (decoded.pw !== passwordStamp(admin)) {
-      return res.status(401).json({ error: 'Your session has ended. Please log in again.' });
-    }
-    req.admin = admin;
-    next();
-  } catch (err) {
-    return res.status(401).json({ error: 'Unauthorized: Invalid or expired admin session token.' });
+  // A database error is not caught here: it must answer 503, never end the session
+  const decoded = readToken(token);
+  // Customer tokens share the same secret, so only accept tokens issued by admin login.
+  if (!decoded?.adminId) {
+    return res.status(401).json({ error: 'Your session has ended. Please log in again.' });
   }
-};
-
-// Attaches the customer when a valid token is sent, but lets anonymous requests through
-const attachCustomer = async (req: express.Request, _res: express.Response, next: express.NextFunction) => {
-  const authHeader = req.headers['authorization'];
-  const token = authHeader?.startsWith('Bearer ') ? authHeader.substring(7) : req.cookies?.customer_token;
-  if (token) {
-    try {
-      const decoded: any = jwt.verify(token, JWT_SECRET);
-      if (decoded.userId) req.customer = await findUserById(decoded.userId) || undefined;
-    } catch { /* invalid or expired token: treat as anonymous */ }
+  const admin = await getAdminById(decoded.adminId) || await findAdminByEmail(decoded.email);
+  if (!admin || decoded.pw !== passwordStamp(admin)) {
+    return res.status(401).json({ error: 'Your session has ended. Please log in again.' });
   }
+  // A session from before this rule does not say which password opened it, so it has to choose a new one too
+  const mustChange = decoded.mustChange !== false;
+  if (mustChange && !['/api/admin/me', '/api/admin/change-password'].includes(req.path)) {
+    return res.status(403).json({ error: 'Please choose a new password first.', code: 'MUST_CHANGE_PASSWORD' });
+  }
+  req.admin = admin;
+  req.mustChangePassword = mustChange;
   next();
 };
 
@@ -227,21 +214,41 @@ const requireCustomerAuth = async (req: express.Request, res: express.Response, 
     return res.status(401).json({ error: 'Customer authentication required.' });
   }
 
-  try {
-    const decoded: any = jwt.verify(token, JWT_SECRET);
-    if (!decoded.userId) {
-      return res.status(401).json({ error: 'Customer authentication required.' });
-    }
-    const user = await findUserById(decoded.userId) || await findUserByEmail(decoded.email);
-    if (!user) {
-      return res.status(401).json({ error: 'Customer account not found.' });
-    }
-    req.customer = user;
-    next();
-  } catch (err) {
-    return res.status(401).json({ error: 'Invalid or expired customer session token.' });
+  // A database error is not caught here: it must answer 503, never end the session
+  const decoded = readToken(token);
+  const user = decoded?.userId ? await findUserById(decoded.userId) : null;
+  if (!user || (decoded.sv || 0) !== (user.sessionVersion || 0)) {
+    return res.status(401).json({ error: 'Your session has ended. Please sign in again.' });
   }
+  req.customer = user;
+  next();
 };
+
+const startCustomerSession = (res: express.Response, user: CustomerUserDocument): string => {
+  const token = jwt.sign(
+    { userId: user.id || user._id, email: user.email, role: 'customer', sv: user.sessionVersion || 0 },
+    JWT_SECRET,
+    { expiresIn: '30d' }
+  );
+  res.cookie('customer_token', token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    maxAge: 30 * 24 * 60 * 60 * 1000
+  });
+  return token;
+};
+
+const publicUser = (user: CustomerUserDocument) => ({
+  id: user.id || user._id,
+  name: user.name,
+  email: user.email,
+  phone: user.phone || '',
+  rollNumber: user.rollNumber || '',
+  college: user.college || '',
+  avatarUrl: user.avatarUrl || '',
+  hasPassword: Boolean(user.passwordHash)
+});
 
 // --- ROUTES ---
 
@@ -251,22 +258,16 @@ app.get('/api/health', (_req, res) => {
     status: 'ok',
     timestamp: new Date().toISOString(),
     service: 'CakeCampus API',
-    paymentMethod: 'UPI_QR'
+    payments: paymentMode
   });
 });
 
 // Config/Public info
 app.get('/api/config', async (_req, res) => {
   const deliveryCharge = await getSettingValue('DELIVERY_CHARGE', 50);
-  const customUpiQrUrl = await getSettingValue('CUSTOM_UPI_QR_URL', '');
-  const campusUpiId = await getSettingValue('CAMPUS_UPI_ID', CAMPUS_UPI_ID);
-  const campusUpiPayeeName = await getSettingValue('CAMPUS_UPI_PAYEE_NAME', CAMPUS_UPI_PAYEE_NAME);
   res.json({
-    paymentMethod: 'UPI_QR',
-    campusUpiId,
-    campusUpiPayeeName,
-    customUpiQrUrl,
-    pickupPoint: 'CakeCampus Point',
+    payments: paymentMode, // 'off' pauses ordering, 'test' takes practice payments only
+    pickupPoint: await getPickupPoint(),
     cutoffHourIST: 18,
     deliveryCharge,
     whatsapp: Boolean(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID),
@@ -293,55 +294,32 @@ app.post('/api/auth/google', async (req, res) => {
       return res.status(401).json({ error: 'Google sign-in could not be verified. Please try again.' });
     }
 
-    const nameV = validateName(identity.name);
     const user = await createOrUpdateGoogleUser({
       email: identity.email,
-      name: nameV.valid ? nameV.value : 'Student',
+      name: nameFromGoogle(identity.name),
       googleId: identity.sub,
       avatarUrl: identity.picture
     });
 
-    const token = jwt.sign(
-      { userId: user.id || user._id, email: user.email, role: 'customer' },
-      JWT_SECRET,
-      { expiresIn: '30d' }
-    );
-
-    res.cookie('customer_token', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 30 * 24 * 60 * 60 * 1000
-    });
-
     res.json({
       success: true,
-      token,
-      user: {
-        id: user.id || user._id,
-        name: user.name,
-        email: user.email,
-        phone: user.phone || '',
-        rollNumber: user.rollNumber || '',
-        college: user.college || '',
-        avatarUrl: user.avatarUrl || '',
-        hasPassword: !!user.passwordHash && user.passwordHash.length > 0
-      }
+      token: startCustomerSession(res, user),
+      user: publicUser(user)
     });
   } catch (err: any) {
     console.error('Google auth error:', err);
-    res.status(500).json({ error: 'Failed to authenticate with Google.' });
+    res.status(503).json({ error: 'We couldn\'t sign you in just now. Please try again.', code: 'TEMPORARY' });
   }
 });
 
 // Customer Register with Email & Password
-app.post('/api/auth/register', async (req, res) => {
+app.post('/api/auth/register', rateLimit('register', 10 * 60_000, 30), async (req, res) => {
   try {
     const nameV = validateName(req.body.name);
     if (!nameV.valid) return res.status(400).json({ error: getError(nameV) });
     const emailV = validateEmail(req.body.email);
     if (!emailV.valid) return res.status(400).json({ error: getError(emailV) });
-    const passV = validatePassword(req.body.password);
+    const passV = validateNewPassword(req.body.password);
     if (!passV.valid) return res.status(400).json({ error: getError(passV) });
     const phoneV = validatePhone(req.body.phone, false);
     if (!phoneV.valid) return res.status(400).json({ error: getError(phoneV) });
@@ -364,36 +342,15 @@ app.post('/api/auth/register', async (req, res) => {
       college: collegeV.value
     });
 
-    const token = jwt.sign(
-      { userId: user.id || user._id, email: user.email, role: 'customer' },
-      JWT_SECRET,
-      { expiresIn: '30d' }
-    );
-
-    res.cookie('customer_token', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 30 * 24 * 60 * 60 * 1000
-    });
-
     res.status(201).json({
       success: true,
-      token,
-      user: {
-        id: user.id || user._id,
-        name: user.name,
-        email: user.email,
-        phone: user.phone || '',
-        rollNumber: user.rollNumber || '',
-        college: user.college || '',
-        avatarUrl: user.avatarUrl || '',
-        hasPassword: true
-      }
+      token: startCustomerSession(res, user),
+      user: publicUser(user)
     });
   } catch (err: any) {
+    if (err?.code === 11000) return res.status(400).json({ error: 'An account with this email already exists. Please log in.' });
     console.error('Register error:', err);
-    res.status(500).json({ error: 'Failed to create customer account.' });
+    res.status(503).json({ error: 'We couldn\'t create your account just now. Please try again.', code: 'TEMPORARY' });
   }
 });
 
@@ -405,50 +362,27 @@ app.post('/api/auth/login', async (req, res) => {
     const passV = validatePassword(req.body.password);
     if (!passV.valid) return res.status(400).json({ error: getError(passV) });
 
+    const keys = loginKeys('customer', emailV.value, req.ip);
+    if (await loginBlocked(keys)) {
+      return res.status(429).json({ error: 'Too many wrong passwords. Please wait 15 minutes and try again.' });
+    }
+
     const user = await findUserByEmail(emailV.value);
-    if (!user) {
-      return res.status(401).json({ error: 'No account found with this email. Please register.' });
+    // Always compare with something, so neither the answer nor its speed shows which emails have accounts
+    const isMatch = await bcrypt.compare(passV.value, user?.passwordHash || KNOWN_PASSWORD_HASH);
+    if (!isMatch || !user?.passwordHash) {
+      return res.status(401).json({ error: 'Wrong email or password. If you joined with Google, please use the Google button.' });
     }
-
-    if (!user.passwordHash) {
-      return res.status(401).json({ error: 'This account was signed up via Google without a password. Please sign in with Google or set a password.' });
-    }
-
-    const isMatch = await bcrypt.compare(passV.value, user.passwordHash);
-    if (!isMatch) {
-      return res.status(401).json({ error: 'Incorrect password.' });
-    }
-
-    const token = jwt.sign(
-      { userId: user.id || user._id, email: user.email, role: 'customer' },
-      JWT_SECRET,
-      { expiresIn: '30d' }
-    );
-
-    res.cookie('customer_token', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      maxAge: 30 * 24 * 60 * 60 * 1000
-    });
+    await loginSucceeded(keys);
 
     res.json({
       success: true,
-      token,
-      user: {
-        id: user.id || user._id,
-        name: user.name,
-        email: user.email,
-        phone: user.phone || '',
-        rollNumber: user.rollNumber || '',
-        college: user.college || '',
-        avatarUrl: user.avatarUrl || '',
-        hasPassword: true
-      }
+      token: startCustomerSession(res, user),
+      user: publicUser(user)
     });
   } catch (err: any) {
     console.error('Login error:', err);
-    res.status(500).json({ error: 'Failed to log in.' });
+    res.status(503).json({ error: 'We couldn\'t log you in just now. Please try again.', code: 'TEMPORARY' });
   }
 });
 
@@ -457,16 +391,7 @@ app.get('/api/auth/me', requireCustomerAuth, (req, res) => {
   const user = req.customer!;
   res.json({
     success: true,
-    user: {
-      id: user.id || user._id,
-      name: user.name,
-      email: user.email,
-      phone: user.phone || '',
-      rollNumber: user.rollNumber || '',
-      college: user.college || '',
-      avatarUrl: user.avatarUrl || '',
-      hasPassword: !!user.passwordHash && user.passwordHash.length > 0
-    }
+    user: publicUser(user)
   });
 });
 
@@ -487,20 +412,11 @@ app.patch('/api/auth/select-college', requireCustomerAuth, async (req, res) => {
     res.json({
       success: true,
       message: 'College updated successfully.',
-      user: {
-        id: updated.id || updated._id,
-        name: updated.name,
-        email: updated.email,
-        phone: updated.phone || '',
-        rollNumber: updated.rollNumber || '',
-        college: updated.college || '',
-        avatarUrl: updated.avatarUrl || '',
-        hasPassword: !!updated.passwordHash && updated.passwordHash.length > 0
-      }
+      user: publicUser(updated)
     });
   } catch (err: any) {
     console.error('Select college error:', err);
-    res.status(500).json({ error: 'Failed to update college.' });
+    res.status(503).json({ error: 'Failed to update college.', code: 'TEMPORARY' });
   }
 });
 
@@ -508,8 +424,8 @@ app.patch('/api/auth/select-college', requireCustomerAuth, async (req, res) => {
 app.patch('/api/auth/profile', requireCustomerAuth, async (req, res) => {
   try {
     const user = req.customer!;
-    const { name, phone, rollNumber, college, password } = req.body;
-    const updates: any = {};
+    const { name, phone, rollNumber, college, password, currentPassword } = req.body ?? {};
+    const updates: Partial<CustomerUserDocument> = {};
     if (name) {
       const v = validateName(name);
       if (!v.valid) return res.status(400).json({ error: getError(v) });
@@ -531,32 +447,34 @@ app.patch('/api/auth/profile', requireCustomerAuth, async (req, res) => {
       updates.college = v.value;
     }
     if (password) {
-      const v = validatePassword(password);
+      const v = validateNewPassword(password);
       if (!v.valid) return res.status(400).json({ error: getError(v) });
+      if (user.passwordHash) {
+        if (await countHit(`password:${user.id}`, LOGIN_WINDOW) > 10) {
+          return res.status(429).json({ error: 'Too many tries. Please wait 15 minutes and try again.' });
+        }
+        // 400, not 401: a mistyped password shouldn't sign the customer out
+        if (!await bcrypt.compare(sanitize(currentPassword), user.passwordHash)) {
+          return res.status(400).json({ error: currentPassword ? 'Your current password is not correct.' : 'Enter your current password.' });
+        }
+      }
       updates.passwordHash = await bcrypt.hash(v.value, 10);
+      updates.sessionVersion = (user.sessionVersion || 0) + 1; // signs out every other device
     }
 
-    const updated = await updateUserProfile(user.id || user._id!, updates);
-    if (!updated) {
-      return res.status(404).json({ error: 'User profile not found.' });
+    const updated = await updateUserProfile(user.id || user._id!, updates, user.sessionVersion || 0);
+    if (!updated) { // signed out from another device while we were checking
+      return res.status(401).json({ error: 'Your session has ended. Please sign in again.' });
     }
 
     res.json({
       success: true,
-      user: {
-        id: updated.id || updated._id,
-        name: updated.name,
-        email: updated.email,
-        phone: updated.phone || '',
-        rollNumber: updated.rollNumber || '',
-        college: updated.college || '',
-        avatarUrl: updated.avatarUrl || '',
-        hasPassword: !!updated.passwordHash && updated.passwordHash.length > 0
-      }
+      ...(password && { token: startCustomerSession(res, updated) }),
+      user: publicUser(updated)
     });
   } catch (err: any) {
     console.error('Profile update error:', err);
-    res.status(500).json({ error: 'Failed to update profile.' });
+    res.status(503).json({ error: 'Your details were not saved. Please try again.', code: 'TEMPORARY' });
   }
 });
 
@@ -570,11 +488,11 @@ app.post('/api/auth/logout', (_req, res) => {
 app.get('/api/customer/orders', requireCustomerAuth, async (req, res) => {
   try {
     const user = req.customer!;
-    const orders = await getOrdersForCustomer(user.email, user.id || user._id);
+    const orders = await getOrdersForCustomer(user.emailConfirmed ? user.email : '', user.id || user._id);
     res.json({ success: true, orders });
   } catch (err: any) {
     console.error('Customer orders error:', err);
-    res.status(500).json({ error: 'Failed to fetch customer orders.' });
+    res.status(503).json({ error: 'We couldn\'t load your orders. Please try again.', code: 'TEMPORARY' });
   }
 });
 
@@ -588,21 +506,24 @@ app.post('/api/admin/login', async (req, res) => {
     const passV = validatePassword(req.body.password);
     if (!passV.valid) return res.status(400).json({ error: getError(passV) });
 
+    const keys = loginKeys('admin', emailV.value, req.ip);
+    if (await loginBlocked(keys)) {
+      return res.status(429).json({ error: 'Too many wrong passwords. Please wait 15 minutes and try again.' });
+    }
+
     const admin = await findAdminByEmail(emailV.value);
-    if (!admin) {
-      return res.status(401).json({ error: 'Invalid admin email or password.' });
+    if (!await bcrypt.compare(passV.value, admin?.passwordHash || KNOWN_PASSWORD_HASH) || !admin) {
+      return res.status(401).json({ error: 'Wrong admin email or password.' });
     }
+    await loginSucceeded(keys);
 
-    const isMatch = await bcrypt.compare(passV.value, admin.passwordHash);
-    if (!isMatch) {
-      return res.status(401).json({ error: 'Invalid admin email or password.' });
-    }
-
-    const token = startAdminSession(res, admin);
+    const mustChangePassword = await bcrypt.compare(passV.value, KNOWN_PASSWORD_HASH);
+    const token = startAdminSession(res, admin, mustChangePassword);
 
     res.json({
       success: true,
       token,
+      ...(mustChangePassword && { mustChangePassword }),
       admin: {
         id: admin.id || admin._id,
         name: admin.name,
@@ -612,7 +533,7 @@ app.post('/api/admin/login', async (req, res) => {
     });
   } catch (err: any) {
     console.error('Admin login error:', err);
-    res.status(500).json({ error: 'Server error during admin login.' });
+    res.status(503).json({ error: 'We couldn\'t log you in just now. Please try again.', code: 'TEMPORARY' });
   }
 });
 
@@ -623,26 +544,26 @@ app.post('/api/admin/logout', (_req, res) => {
 });
 
 // Admin Profile Check
-app.post('/api/admin/change-password', requireAdminAuth, rateLimit(60_000, 10), async (req, res) => {
+app.post('/api/admin/change-password', requireAdminAuth, rateLimit('admin-password', 60_000, 10), async (req, res) => {
   try {
     const admin = req.admin!;
     const currentV = validatePassword(req.body?.currentPassword, 'Current password');
     if (!currentV.valid) return res.status(400).json({ error: getError(currentV) });
-    const newV = validatePassword(req.body?.newPassword, 'New password');
+    const newV = validateNewPassword(req.body?.newPassword, 'New password');
     if (!newV.valid) return res.status(400).json({ error: getError(newV) });
-    if (newV.value.length < 8) return res.status(400).json({ error: 'New password must be at least 8 characters.' });
     // 400, not 401: a mistyped password shouldn't sign the admin out
     if (!await bcrypt.compare(currentV.value, admin.passwordHash)) {
       return res.status(400).json({ error: 'Current password is incorrect.' });
     }
     if (newV.value === currentV.value) return res.status(400).json({ error: 'Choose a password different from the current one.' });
+    if (await bcrypt.compare(newV.value, KNOWN_PASSWORD_HASH)) return res.status(400).json({ error: 'Please choose a different password.' });
 
     const updated = await updateAdminPassword(String(admin.id || admin._id), newV.value);
     if (!updated) return res.status(404).json({ error: 'Admin account not found.' });
     res.json({ success: true, token: startAdminSession(res, updated) });
   } catch (err: any) {
     console.error('Admin password change error:', err);
-    res.status(500).json({ error: 'The password was not changed. Please try again.' });
+    res.status(503).json({ error: 'The password was not changed. Please try again.', code: 'TEMPORARY' });
   }
 });
 
@@ -650,6 +571,7 @@ app.get('/api/admin/me', requireAdminAuth, (req, res) => {
   const admin = req.admin!;
   res.json({
     success: true,
+    ...(req.mustChangePassword && { mustChangePassword: true }),
     admin: {
       id: admin.id || admin._id,
       name: admin.name,
@@ -668,7 +590,7 @@ app.get('/api/colleges', async (_req, res) => {
     res.json({ success: true, colleges });
   } catch (err: any) {
     console.error('Error fetching colleges:', err);
-    res.status(500).json({ error: 'Failed to retrieve colleges.' });
+    res.status(503).json({ error: 'We couldn\'t load the pickup point. Please try again.', code: 'TEMPORARY' });
   }
 });
 
@@ -700,7 +622,7 @@ app.post('/api/admin/colleges', requireAdminAuth, async (req, res) => {
     res.status(201).json({ success: true, college: created });
   } catch (err: any) {
     console.error('Admin create college error:', err);
-    res.status(500).json({ error: err.message || 'Failed to add college.' });
+    res.status(503).json({ error: 'Failed to add college.', code: 'TEMPORARY' });
   }
 });
 
@@ -714,7 +636,7 @@ app.delete('/api/admin/colleges/:id', requireAdminAuth, async (req, res) => {
     res.json({ success: true, message: 'College deleted successfully.' });
   } catch (err: any) {
     console.error('Admin delete college error:', err);
-    res.status(500).json({ error: err.message || 'Failed to delete college.' });
+    res.status(503).json({ error: 'Failed to delete college.', code: 'TEMPORARY' });
   }
 });
 
@@ -727,7 +649,7 @@ app.get('/api/cakes', async (req, res) => {
     res.json(cakes);
   } catch (err: any) {
     console.error('Error fetching cakes:', err);
-    res.status(500).json({ error: 'Failed to retrieve cake catalog.' });
+    res.status(503).json({ error: 'We couldn\'t load the menu. Please try again.', code: 'TEMPORARY' });
   }
 });
 
@@ -741,7 +663,7 @@ app.get('/api/cakes/:id', async (req, res) => {
     res.json(cake);
   } catch (err: any) {
     console.error('Error fetching cake:', err);
-    res.status(500).json({ error: 'Failed to retrieve cake.' });
+    res.status(503).json({ error: 'We couldn\'t load this cake. Please try again.', code: 'TEMPORARY' });
   }
 });
 
@@ -757,7 +679,7 @@ app.get('/api/images/:id', async (req, res) => {
     }).send(data);
   } catch (err: any) {
     console.error('Error fetching photo:', err);
-    res.status(500).json({ error: 'Failed to load photo.' });
+    res.status(503).json({ error: 'Failed to load photo.', code: 'TEMPORARY' });
   }
 });
 
@@ -769,7 +691,7 @@ app.post('/api/admin/images', requireAdminAuth, async (req, res) => {
     res.status(201).json({ success: true, url: await saveImage(imageV.value) });
   } catch (err: any) {
     console.error('Photo upload error:', err);
-    res.status(500).json({ error: 'Failed to save the photo. Please try again.' });
+    res.status(503).json({ error: 'Failed to save the photo. Please try again.', code: 'TEMPORARY' });
   }
 });
 
@@ -795,6 +717,11 @@ const cleanCakeImages = async (raw: unknown): Promise<VResult<string[]>> => {
   return { valid: true, value: images };
 };
 
+// No default: an item with egg must never be sold as eggless because someone forgot to choose
+const readDietary = (body: any): 'eggless' | 'egg' | null =>
+  typeof body.isEggless === 'boolean' ? (body.isEggless ? 'eggless' : 'egg')
+    : ['eggless', 'egg'].includes(body.dietary) ? body.dietary : null;
+
 // Admin Create Cake
 app.post('/api/admin/cakes', requireAdminAuth, async (req, res) => {
   try {
@@ -814,8 +741,8 @@ app.post('/api/admin/cakes', requireAdminAuth, async (req, res) => {
     if (!addOnsV.valid) return res.status(400).json({ error: getError(addOnsV) });
     const itemType = sanitize(req.body.itemType) || 'cake';
     if (!['cake', 'biscuit'].includes(itemType)) return res.status(400).json({ error: 'Item type must be "cake" or "biscuit".' });
-    const dietary = sanitize(req.body.dietary) || 'eggless';
-    if (!['eggless', 'egg'].includes(dietary)) return res.status(400).json({ error: 'Dietary must be "eggless" or "egg".' });
+    const dietary = readDietary(req.body);
+    if (!dietary) return res.status(400).json({ error: 'Choose Veg (eggless) or Non-veg (egg).' });
 
     const imagesV = await cleanCakeImages(req.body.images);
     if (!imagesV.valid) return res.status(400).json({ error: getError(imagesV) });
@@ -829,7 +756,7 @@ app.post('/api/admin/cakes', requireAdminAuth, async (req, res) => {
       addOns: addOnsV.value,
       category: catV.value || 'Classic',
       itemType: itemType as 'cake' | 'biscuit',
-      dietary: dietary as 'eggless' | 'egg',
+      dietary,
       isAvailable: req.body.isAvailable !== false
     });
     res.status(201).json({
@@ -837,7 +764,7 @@ app.post('/api/admin/cakes', requireAdminAuth, async (req, res) => {
       cake: created
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to create cake.' });
+    res.status(503).json({ error: 'Failed to create cake.', code: 'TEMPORARY' });
   }
 });
 
@@ -865,9 +792,10 @@ app.patch('/api/admin/cakes/:id', requireAdminAuth, async (req, res) => {
       if (!['cake', 'biscuit'].includes(body.itemType)) return res.status(400).json({ error: 'Item type must be "cake" or "biscuit".' });
       updates.itemType = body.itemType;
     }
-    if (body.dietary !== undefined) {
-      if (!['eggless', 'egg'].includes(body.dietary)) return res.status(400).json({ error: 'Dietary must be "eggless" or "egg".' });
-      updates.dietary = body.dietary;
+    if (body.dietary !== undefined || body.isEggless !== undefined) {
+      const dietary = readDietary(body);
+      if (!dietary) return res.status(400).json({ error: 'Choose Veg (eggless) or Non-veg (egg).' });
+      updates.dietary = dietary;
     }
     if (body.isAvailable !== undefined) updates.isAvailable = body.isAvailable === true;
     const imagesV = await cleanCakeImages(body.images);
@@ -880,7 +808,7 @@ app.patch('/api/admin/cakes/:id', requireAdminAuth, async (req, res) => {
     }
     res.json({ success: true, cake: updated });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to update cake.' });
+    res.status(503).json({ error: 'Failed to update cake.', code: 'TEMPORARY' });
   }
 });
 
@@ -893,28 +821,32 @@ app.delete('/api/admin/cakes/:id', requireAdminAuth, async (req, res) => {
     }
     res.json({ success: true, message: 'Cake deleted successfully.' });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to delete cake.' });
+    res.status(503).json({ error: 'Failed to delete cake.', code: 'TEMPORARY' });
   }
 });
 
 // --- ORDER & PAYMENT ROUTES ---
 
-// Copies a paid (or submitted) order to Google Sheets and Notion
-const mirrorOrder = async (order: OrderDocument) => {
-  await appendToGoogleSheet(order);
+// Copies a paid order to Google Sheets and Notion, but no practice orders. Never throws.
+const mirrorOrder = async (order: OrderDocument, firstTime: boolean) => {
+  if (order.payment.test) return;
+  await Promise.all([
+    firstTime && appendToGoogleSheet(order), // the sheet only ever adds rows, so once per order
+    order.notion?.pageId
+      ? updateNotionOrderStatus(order.notion.pageId, order.status, { utr: order.payment.utr })
+      : createNotionOrderRow(order).then(({ pageId, pageUrl }) => pageId && updateOrderStatusInDb(order.orderId, undefined, undefined, { pageId, pageUrl }))
+  ]).catch(err => console.error('Error copying the order to Notion or Google Sheets:', err));
+};
 
-  if (order.notion?.pageId) {
-    await updateNotionOrderStatus(order.notion.pageId, order.status, { utr: order.payment.utr })
-      .catch(err => console.error('Notion UTR update error:', err));
-  } else {
-    await createNotionOrderRow(order).then(notionRes => {
-      if (notionRes.pageId) {
-        return updateOrderStatusInDb(order.orderId, undefined, undefined, {
-          pageId: notionRes.pageId,
-          pageUrl: notionRes.pageUrl
-        }).catch(err => console.error('Error saving Notion pageId to order:', err));
-      }
-    }).catch(err => console.error('Notion async mirror error on payment submit:', err));
+// The receipt and WhatsApp messages for a verified payment, each once per order. An email that failed can go out later. Never throws.
+const announcePaid = async (order: OrderDocument) => {
+  try {
+    const [customer, admin, whatsapp] = await Promise.all((['emailSentToCustomer', 'emailSentToAdmin', 'whatsappSent'] as const).map(flag => flagOrder(order.orderId, flag)));
+    const [mail] = await Promise.all([sendPaymentConfirmationEmails(order, customer, admin), whatsapp && sendOrderConfirmedWhatsApp(order)]);
+    if (customer && !mail.customerSent) await flagOrder(order.orderId, 'emailSentToCustomer', false);
+    if (admin && !mail.adminSent) await flagOrder(order.orderId, 'emailSentToAdmin', false);
+  } catch (err) {
+    console.error('Error sending the order confirmation:', err);
   }
 };
 
@@ -922,12 +854,38 @@ const mirrorOrder = async (order: OrderDocument) => {
 // Awaited because Vercel may freeze the function once the response is sent.
 const settleRazorpayOrder = async (razorpayOrderId: string) => {
   const order = await confirmRazorpayOrder(razorpayOrderId);
-  if (!order) return;
-  await Promise.all([
-    sendOrderConfirmedWhatsApp(order),
-    sendPaymentConfirmationEmails(order).catch(err => console.error('Email dispatch error on payment:', err)),
-    mirrorOrder(order)
-  ]);
+  if (order) await Promise.all([announcePaid(order), mirrorOrder(order, !order.payment.submittedAt)]);
+};
+
+/** The order as it is after asking Razorpay. `checking` is true while a payment may still be on its way. */
+const refreshPayment = async (order: OrderDocument): Promise<{ order: OrderDocument; checking: boolean }> => {
+  const id = razorpayIdOf(order);
+  if (!razorpay || !id || order.payment.verificationStatus === 'VERIFIED') return { order, checking: false };
+  await settleRazorpayOrder(id);
+  const now = await findOrderByOrderId(order.orderId) || order;
+  return { order: now, checking: now.payment.verificationStatus !== 'VERIFIED' && await paymentOnItsWay(id) };
+};
+
+const ORDERING_PAUSED = { error: 'Online payment is being set up. You can order here soon.', code: 'PAYMENT_NOT_CONFIGURED' };
+
+/** What the payment page shows */
+const paymentPage = (order: OrderDocument) => ({
+  success: true,
+  orderId: order.orderId,
+  totalAmount: order.totalAmount,
+  status: order.status,
+  customer: { name: order.customer.name, phone: order.customer.phone, email: order.customer.email },
+  test: paymentMode === 'test'
+});
+
+// Only the customer who placed the order. Anyone else gets the same answer as for an order that doesn't exist.
+const findOwnOrder = async (req: express.Request): Promise<OrderDocument | null> => {
+  const order = await findOrderByOrderId(String(req.params.orderId));
+  const me = req.customer!;
+  const mine = order?.userId
+    ? order.userId === String(me.id || me._id)
+    : me.emailConfirmed && order?.customer.email.toLowerCase() === me.email.toLowerCase();
+  return mine ? order : null;
 };
 
 // Razorpay calls this when an order is paid, even if the customer has closed the page
@@ -939,35 +897,55 @@ app.post('/api/razorpay/webhook', async (req, res) => {
     return res.status(400).json({ error: 'Invalid signature.' });
   }
   try {
-    const razorpayOrderId = req.body?.payload?.order?.entity?.id;
-    if (req.body?.event === 'order.paid' && razorpayOrderId) await settleRazorpayOrder(razorpayOrderId);
+    const { id: razorpayOrderId, receipt } = req.body?.payload?.order?.entity ?? {};
+    if (req.body?.event === 'order.paid' && razorpayOrderId) {
+      await settleRazorpayOrder(razorpayOrderId);
+      // The server may have stopped after saving the payment but before the messages went out
+      const order = await findOrderByOrderId(String(receipt));
+      if (order?.status === 'PAID_VERIFIED' && order.payment.razorpayOrderId === razorpayOrderId) await announcePaid(order);
+    }
     res.json({ received: true });
   } catch (err) {
     console.error('Razorpay webhook error:', err);
-    res.status(500).json({ error: 'Please retry.' }); // Razorpay sends it again later
+    res.status(503).json({ error: 'Please retry.', code: 'TEMPORARY' }); // Razorpay sends it again later
   }
 });
 
-// The checkout page asks this after Razorpay closes. Order IDs are guessable, so return no order details.
-app.post('/api/orders/:orderId/check-payment', rateLimit(60_000, 30), async (req, res) => {
+// The checkout page asks this after Razorpay closes
+app.post('/api/orders/:orderId/check-payment', requireCustomerAuth, rateLimit('check-payment', 60_000, 30), async (req, res) => {
   try {
-    let order = await findOrderByOrderId(String(req.params.orderId));
-    if (!order) return res.status(404).json({ error: 'Order not found.' });
-    if (order.payment.razorpayOrderId && order.payment.verificationStatus !== 'VERIFIED') {
-      await settleRazorpayOrder(order.payment.razorpayOrderId);
-      order = await findOrderByOrderId(order.orderId);
-    }
-    res.json({ paid: order?.payment.verificationStatus === 'VERIFIED' });
+    const mine = await findOwnOrder(req);
+    if (!mine) return res.status(404).json({ error: 'Order not found.' });
+    const { order, checking } = await refreshPayment(mine);
+    // `status` matters too: the money can arrive for an order that was cancelled meanwhile
+    res.json({ paid: order.payment.verificationStatus === 'VERIFIED', status: order.status, late: order.payment.late || undefined, checking });
   } catch (err) {
     console.error('Payment check error:', err);
-    res.status(500).json({ error: 'Could not check the payment.' });
+    res.status(503).json({ error: 'We could not check the payment. Please try again.', code: 'TEMPORARY' });
   }
 });
 
 // 3. POST /api/orders - Create Order
-app.post('/api/orders', attachCustomer, rateLimit(60_000, 5), async (req, res) => {
+app.post('/api/orders', requireCustomerAuth, rateLimit('order', 60_000, 10), async (req, res) => {
   try {
-    const { customer, cakeMessage, pickupDate, pickupPoint, college, items } = req.body;
+    const { customer, cakeMessage, pickupDate, college, items } = req.body ?? {};
+    const userId = String(req.customer!.id || req.customer!._id);
+
+    const answer = (code: number, order: OrderDocument, details?: Awaited<ReturnType<typeof razorpayCheckout>>) => res.status(code).json({
+      ...paymentPage(order),
+      order,
+      razorpay: details, // left out for an order that existed already: GET .../payment first checks whether it was paid
+      pickupDate: new Date(order.pickupDate).toISOString().slice(0, 10),
+      pickupPoint: order.pickupPoint
+    });
+
+    // The same request again (the answer got lost, or a double tap) gets the order it already made
+    const clientRequestId = sanitize(req.body?.clientRequestId) || undefined;
+    if (clientRequestId && !/^[\w-]{8,64}$/.test(clientRequestId)) return res.status(400).json({ error: 'Please reload the page and try again.' });
+    const earlier = clientRequestId && await findOrderByRequest(userId, clientRequestId);
+    if (earlier) return answer(200, earlier);
+
+    if (!razorpay) return res.status(503).json(ORDERING_PAUSED);
 
     // Validate customer details
     const custNameV = validateName(customer?.name, 'Customer name');
@@ -984,12 +962,8 @@ app.post('/api/orders', attachCustomer, rateLimit(60_000, 5), async (req, res) =
     if (!dateV.valid) return res.status(400).json({ error: getError(dateV) });
 
     // Business Rule: Validate Pre-Order Cutoff (Previous Day 6:00 PM IST)
-    const cutoffCheck = checkPickupCutoff(dateV.value);
-    if (!cutoffCheck.isValid) {
-      return res.status(400).json({ 
-        error: cutoffCheck.reason || 'Orders for this date close at 6:00 PM the previous day.' 
-      });
-    }
+    const dateProblem = pickupDateProblem(dateV.value);
+    if (dateProblem) return res.status(400).json({ error: dateProblem });
 
     // Validate cake message
     const msgV = validateCakeMessage(cakeMessage);
@@ -999,31 +973,21 @@ app.post('/api/orders', attachCustomer, rateLimit(60_000, 5), async (req, res) =
     const collegeV = validateCollege(college || customer?.college, false);
     if (!collegeV.valid) return res.status(400).json({ error: getError(collegeV) });
 
-    // Validate pickup point
-    const ppV = validateSafeText(pickupPoint, 'Pickup point', 150);
-    if (!ppV.valid) return res.status(400).json({ error: getError(ppV) });
-
     // Business Rule: Recalculate and validate pricing & items server-side
-    let calculatedOrder;
-    try {
-      calculatedOrder = await validateAndCalculateOrder(items);
-    } catch (valErr: any) {
-      return res.status(400).json({ error: valErr?.message || 'Invalid order items.' });
+    const calculatedOrder = await validateAndCalculateOrder(items);
+
+    // What the customer saw on the Pay button is what they pay
+    const seen = req.body?.expectedTotal;
+    if (seen !== undefined && Number(seen) !== calculatedOrder.totalAmount) {
+      return res.status(409).json({ error: `A price has changed. Your total is now ₹${calculatedOrder.totalAmount}. Check your order before you pay.`, code: 'PRICE_CHANGED' });
     }
 
-    const activeUpiId = await getSettingValue('CAMPUS_UPI_ID', CAMPUS_UPI_ID);
-    const activePayeeName = await getSettingValue('CAMPUS_UPI_PAYEE_NAME', CAMPUS_UPI_PAYEE_NAME);
-    const customUpiQrUrl = await getSettingValue('CUSTOM_UPI_QR_URL', '');
-
-    let orderId = generateOrderId();
-    while (await findOrderByOrderId(orderId)) orderId = generateOrderId();
-    const upiNote = `CakeCampus ${orderId}`;
-    const upiQrString = customUpiQrUrl || `upi://pay?pa=${encodeURIComponent(activeUpiId)}&pn=${encodeURIComponent(activePayeeName)}&am=${calculatedOrder.totalAmount}&cu=INR&tn=${encodeURIComponent(upiNote)}`;
-
-    // Build MongoDB Order Document
-    const orderDoc: OrderDocument = {
+    const now = new Date().toISOString();
+    const pickupPoint = await getPickupPoint();
+    const buildOrder = (orderId: string, razorpayOrderId: string): OrderDocument => ({
       orderId,
-      userId: req.customer?.id || req.customer?._id,
+      userId,
+      clientRequestId,
       customer: {
         name: custNameV.value,
         phone: custPhoneV.value,
@@ -1034,323 +998,175 @@ app.post('/api/orders', attachCustomer, rateLimit(60_000, 5), async (req, res) =
       college: collegeV.value,
       cakeMessage: msgV.value,
       pickupDate: new Date(`${dateV.value}T00:00:00.000Z`),
-      pickupPoint: ppV.value || 'CakeCampus Point',
+      pickupPoint,
       items: calculatedOrder.items,
       itemsTotal: calculatedOrder.itemsTotal,
       deliveryCharge: calculatedOrder.deliveryCharge,
       totalAmount: calculatedOrder.totalAmount,
       status: 'PAYMENT_PENDING',
       payment: {
-        method: 'UPI_QR',
-        upiId: activeUpiId,
-        payeeName: activePayeeName,
-        upiNote,
+        method: 'RAZORPAY',
+        razorpayOrderId,
+        test: paymentMode === 'test' || undefined,
         verificationStatus: 'PENDING'
       },
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    };
-
-    // Save in MongoDB (Source of truth)
-    const savedOrder = await saveOrder(orderDoc);
-
-    res.status(201).json({
-      success: true,
-      orderId: savedOrder.orderId,
-      order: savedOrder,
-      totalAmount: savedOrder.totalAmount,
-      upiQrString,
-      customUpiQrUrl: customUpiQrUrl || undefined,
-      upiId: activeUpiId,
-      payeeName: activePayeeName,
-      upiNote,
-      razorpay: Boolean(razorpay),
-      pickupDate: dateV.value,
-      pickupPoint: savedOrder.pickupPoint
+      createdAt: now,
+      updatedAt: now
     });
+
+    for (let tries = 1; ; tries++) {
+      // Razorpay first: if it doesn't answer, nothing has been saved here. An unused Razorpay order does no harm.
+      const orderId = generateOrderId();
+      const razorpayOrderId = await createRazorpayOrder(orderId, calculatedOrder.totalAmount);
+      try {
+        const order = await saveOrder(buildOrder(orderId, razorpayOrderId));
+        return answer(201, order, await razorpayCheckout(order));
+      } catch (err: any) {
+        if (err?.code !== 11000 || tries === 5) throw err;
+        // Either the same request got here first, or the order ID is taken: then try another one
+        const twin = clientRequestId && await findOrderByRequest(userId, clientRequestId);
+        if (twin) return answer(200, twin);
+      }
+    }
   } catch (err: any) {
+    if (err instanceof OrderError) return res.status(400).json({ error: err.message, code: err.code });
     console.error('Create order error:', err);
-    res.status(500).json({ error: err?.message || 'Server error while creating order.' });
+    res.status(503).json({ error: 'We couldn\'t start the payment, so nothing was ordered or paid. Please try again.', code: 'TEMPORARY' });
   }
 });
 
-// 4. GET /api/orders/:orderId/payment - Get payment instructions for an order
-app.get('/api/orders/:orderId/payment', async (req, res) => {
+// 4. GET /api/orders/:orderId/payment - What the payment page needs for an order that was placed but not paid
+app.get('/api/orders/:orderId/payment', requireCustomerAuth, rateLimit('payment', 60_000, 60), async (req, res) => {
   try {
-    let order = await findOrderByOrderId(req.params.orderId);
-    if (order?.status === 'PAYMENT_PENDING' && order.payment.razorpayOrderId) {
-      // They may have paid already without us hearing about it
-      await settleRazorpayOrder(order.payment.razorpayOrderId);
-      order = await findOrderByOrderId(order.orderId);
+    const mine = await findOwnOrder(req);
+    if (!mine) return res.status(404).json({ error: 'Order not found.' });
+    // They may have paid already without us hearing about it
+    const { order, checking } = await refreshPayment(mine);
+    if (checking) return res.json({ ...paymentPage(order), checking });
+    const closed = paymentClosedReason(order);
+    if (closed) return res.status(400).json({ error: closed, status: order.status, late: order.payment.late || undefined });
+    if (!razorpay) return res.status(503).json(ORDERING_PAUSED);
+    // Practice keys must never mark a real order as paid
+    if (paymentMode === 'test' && !order.payment.test) {
+      return res.status(400).json({ error: 'You can’t pay for this order online yet. If you already paid, don’t pay again. Contact us and we’ll sort it out.', status: order.status });
     }
-    if (!order) {
-      return res.status(404).json({ error: 'Order not found.' });
-    }
-    const closed = paymentClosedReason(order.status, order.pickupDate);
-    if (closed) return res.status(400).json({ error: closed });
-    const activeUpiId = await getSettingValue('CAMPUS_UPI_ID', order.payment.upiId || CAMPUS_UPI_ID);
-    const activePayeeName = await getSettingValue('CAMPUS_UPI_PAYEE_NAME', order.payment.payeeName || CAMPUS_UPI_PAYEE_NAME);
-    const customUpiQrUrl = await getSettingValue('CUSTOM_UPI_QR_URL', '');
-    const upiQrString = customUpiQrUrl || `upi://pay?pa=${encodeURIComponent(activeUpiId)}&pn=${encodeURIComponent(activePayeeName)}&am=${order.totalAmount}&cu=INR&tn=${encodeURIComponent(order.payment.upiNote)}`;
 
     res.json({
-      success: true,
-      orderId: order.orderId,
-      totalAmount: order.totalAmount,
-      upiId: activeUpiId,
-      payeeName: activePayeeName,
-      upiNote: order.payment.upiNote,
-      upiQrString,
-      customUpiQrUrl: customUpiQrUrl || undefined,
-      verificationStatus: order.payment.verificationStatus,
-      // A rejected order was paid by QR, and that money may have left the account: correct the proof, don't charge again
-      razorpay: order.status === 'PAYMENT_PENDING' ? await razorpayCheckout(order) : undefined,
-      status: order.status
+      ...paymentPage(order),
+      mayHavePaid: Boolean(order.payment.upiId), // an order from before Razorpay, when customers paid a UPI ID directly
+      razorpay: await razorpayCheckout(order)
     });
   } catch (err: any) {
     console.error('Payment details error:', err);
-    res.status(500).json({ error: 'Failed to get payment details.' });
+    res.status(503).json({ error: 'We couldn\'t load the payment page. Please try again.', code: 'TEMPORARY' });
   }
 });
 
-// Payment proof uploads are now handled directly by the client using Firebase Cloud Storage.
-
-// 5. POST /api/orders/:orderId/payment-proof - Submit UTR + screenshot URL
-app.post('/api/orders/:orderId/payment-proof', attachCustomer, rateLimit(60_000, 10), async (req, res) => {
-  try {
-    const { orderId } = req.params;
-    const utrV = validateUtr(req.body.utr);
-    if (!utrV.valid) return res.status(400).json({ error: getError(utrV) });
-    const screenshotV = validateUrl(req.body.screenshotUrl, true);
-    if (!screenshotV.valid) {
-      return res.status(400).json({ error: 'Payment screenshot is required to complete order submission.' });
-    }
-
-    const order = await findOrderByOrderId(orderId);
-    if (!order) {
-      return res.status(404).json({ error: 'Order not found.' });
-    }
-
-    // No cutoff check here: by now the customer has sent the money, so the proof must be recorded
-    if (order.status === 'PAYMENT_REJECTED') {
-      const me = req.customer;
-      const isOwner = me && (order.userId === String(me.id || me._id) || order.customer.email.toLowerCase() === me.email.toLowerCase());
-      if (!isOwner) return res.status(403).json({ error: 'Please sign in to the account that placed this order to resubmit payment.' });
-    } else if (order.status !== 'PAYMENT_PENDING') {
-      return res.status(400).json({ error: `Payment proof already submitted for this order (status: ${order.status}).` });
-    }
-
-    // Duplicate UTR check
-    const existingWithUtr = await findOrderByUtr(utrV.value);
-    if (existingWithUtr && existingWithUtr.orderId !== orderId) {
-      return res.status(400).json({ error: 'This UTR has already been used for another order. Please check your transaction details.' });
-    }
-
-    const updated = await updateOrderStatusInDb(orderId, 'PAYMENT_SUBMITTED', {
-      utr: utrV.value,
-      screenshotUrl: screenshotV.value,
-      submittedAt: new Date().toISOString(),
-      rejectionReason: '',
-      verificationStatus: 'SUBMITTED'
-    });
-
-    if (!updated) {
-      return res.status(500).json({ error: 'Could not save your payment details. Please try again.' });
-    }
-    // Awaited because Vercel may freeze the function once the response is sent
-    await mirrorOrder(updated);
-
-    res.json({
-      success: true,
-      message: 'Payment proof submitted. Awaiting admin verification.',
-      order: updated
-    });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to submit payment proof.' });
-  }
+// Can be removed once nobody has a page from before Razorpay open any more: that page sent its proof here
+app.post('/api/orders/:orderId/payment-proof', (_req, res) => {
+  res.status(410).json({ error: 'UPI proof is no longer accepted here. If you already paid, contact us with your order ID.' });
 });
+
+const STATUS_TEXT: Record<OrderStatus, string> = {
+  PAYMENT_PENDING: 'Waiting for payment',
+  PAYMENT_SUBMITTED: 'Payment to check',
+  PAID_VERIFIED: 'Paid',
+  PAYMENT_REJECTED: 'Payment rejected',
+  PREPARING: 'Preparing',
+  READY_FOR_PICKUP: 'Ready for pickup',
+  COMPLETED: 'Completed',
+  CANCELLED: 'Cancelled'
+};
+
+// Another action got there first: say what the order is now, and let the page show it
+const answerConflict = async (res: express.Response, orderId: string, problem?: string) => {
+  const order = await findOrderByOrderId(orderId);
+  if (!order) return res.status(404).json({ error: `Order ${orderId} was not found.` });
+  return res.status(409).json({
+    error: problem || `Nothing was changed. This order is now "${STATUS_TEXT[order.status]}".`,
+    status: order.status,
+    order
+  });
+};
 
 // 6. PATCH /api/admin/orders/:orderId/verify-payment - Admin verify or reject payment
 app.patch('/api/admin/orders/:orderId/verify-payment', requireAdminAuth, async (req, res) => {
   try {
-    const { orderId } = req.params;
-    const { decision, rejectionReason } = req.body;
+    const orderId = String(req.params.orderId);
+    const { decision, rejectionReason } = req.body ?? {};
 
     if (!decision || !['VERIFY', 'REJECT'].includes(decision)) {
       return res.status(400).json({ error: 'Decision must be "VERIFY" or "REJECT".' });
     }
 
-    const order = await findOrderByOrderId(orderId);
-    if (!order) {
-      return res.status(404).json({ error: 'Order not found.' });
-    }
+    const reasonV = validateSafeText(rejectionReason, 'Rejection reason', 500);
+    const updated = decision === 'VERIFY'
+      ? await updateOrderStatusInDb(orderId, 'PAID_VERIFIED', {
+          verifiedAt: new Date().toISOString(),
+          verifiedByAdminId: req.admin?.id || req.admin?._id,
+          rejectionReason: '',
+          verificationStatus: 'VERIFIED'
+        }, undefined, ['PAYMENT_SUBMITTED'])
+      : await updateOrderStatusInDb(orderId, 'PAYMENT_REJECTED', {
+          rejectionReason: (reasonV.valid ? reasonV.value : '') || 'Payment could not be verified.',
+          verificationStatus: 'REJECTED'
+        }, undefined, ['PAYMENT_SUBMITTED']);
+    if (!updated) return await answerConflict(res, orderId);
 
-    if (order.status !== 'PAYMENT_SUBMITTED') {
-      return res.status(400).json({ error: `Cannot verify/reject order with status "${order.status}". Expected PAYMENT_SUBMITTED.` });
-    }
-
-    const adminId = req.admin?.id || req.admin?._id || 'admin';
-
-    if (decision === 'VERIFY') {
-      const updated = await updateOrderStatusInDb(orderId, 'PAID_VERIFIED', {
-        verifiedAt: new Date().toISOString(),
-        verifiedByAdminId: adminId,
-        verificationStatus: 'VERIFIED'
-      });
-      if (!updated) return res.status(500).json({ error: 'Failed to save payment verification.' });
-
-      if (updated.notion?.pageId) {
-        await updateNotionOrderStatus(updated.notion.pageId, 'PAID_VERIFIED')
-          .catch(err => console.error('Notion verify error:', err));
-      }
-
-      await sendPaymentConfirmationEmails(updated).catch(err =>
-        console.error('Email dispatch error on verify:', err)
-      );
-      await sendOrderConfirmedWhatsApp(updated);
-
-      return res.json({ success: true, message: 'Payment verified.', order: updated });
-    } else {
-      const reasonV = validateSafeText(rejectionReason, 'Rejection reason', 500);
-      const updated = await updateOrderStatusInDb(orderId, 'PAYMENT_REJECTED', {
-        rejectionReason: (reasonV.valid ? reasonV.value : '') || 'Payment could not be verified.',
-        verificationStatus: 'REJECTED'
-      });
-      if (!updated) return res.status(500).json({ error: 'Failed to save payment rejection.' });
-
-      if (updated.notion?.pageId) {
-        await updateNotionOrderStatus(updated.notion.pageId, 'PAYMENT_REJECTED')
-          .catch(err => console.error('Notion reject error:', err));
-      }
-
-      return res.json({ success: true, message: 'Payment rejected.', order: updated });
-    }
+    await Promise.all([
+      updated.notion?.pageId && updateNotionOrderStatus(updated.notion.pageId, updated.status),
+      decision === 'VERIFY' ? announcePaid(updated) : sendRejectionEmail(updated)
+    ]);
+    res.json({ success: true, message: decision === 'VERIFY' ? 'Payment verified.' : 'Payment rejected.', order: updated });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Payment verification failed.' });
+    console.error('Payment verification error:', err);
+    res.status(503).json({ error: 'The payment was not saved. Please refresh the order and try again.', code: 'TEMPORARY' });
   }
 });
 
 // Admin settings endpoints
 app.get('/api/admin/settings', requireAdminAuth, async (_req, res) => {
   const deliveryCharge = await getSettingValue('DELIVERY_CHARGE', 50);
-  const customUpiQrUrl = await getSettingValue('CUSTOM_UPI_QR_URL', '');
-  const campusUpiId = await getSettingValue('CAMPUS_UPI_ID', CAMPUS_UPI_ID);
-  const campusUpiPayeeName = await getSettingValue('CAMPUS_UPI_PAYEE_NAME', CAMPUS_UPI_PAYEE_NAME);
   res.json({
     success: true,
-    settings: [
-      { key: 'DELIVERY_CHARGE', value: deliveryCharge, currency: 'INR' },
-      { key: 'CUSTOM_UPI_QR_URL', value: customUpiQrUrl },
-      { key: 'CAMPUS_UPI_ID', value: campusUpiId },
-      { key: 'CAMPUS_UPI_PAYEE_NAME', value: campusUpiPayeeName }
-    ]
+    pickupPoint: await getPickupPoint(),
+    settings: [{ key: 'DELIVERY_CHARGE', value: deliveryCharge, currency: 'INR' }],
+    payments: { mode: paymentMode, webhook: Boolean(process.env.RAZORPAY_WEBHOOK_SECRET), keysRefused: await keysRefused() }
   });
 });
 
+app.patch('/api/admin/settings/pickup-point', requireAdminAuth, async (req, res) => {
+  const v = validateSafeText(req.body?.pickupPoint, 'Pickup point', 150, true);
+  if (!v.valid) return res.status(400).json({ error: getError(v) });
+  const { id: _id, ...college } = COLLEGE;
+  await savePickupPoint({ ...college, pickupPoint: v.value });
+  res.json({ success: true, pickupPoint: v.value });
+});
+
 app.patch('/api/admin/settings/delivery-charge', requireAdminAuth, async (req, res) => {
-  const priceV = validatePrice(req.body.value, 'Delivery charge');
+  const priceV = validatePrice(req.body?.value, 'Campus handling charge');
   if (!priceV.valid) return res.status(400).json({ error: getError(priceV) });
   await setSettingValue('DELIVERY_CHARGE', priceV.value, 'INR');
-  res.json({ success: true, message: `Delivery charge updated to ₹${priceV.value}.` });
-});
-
-// Admin Payment & QR Management Routes
-// (QR images stored as base64 in MongoDB — no local uploads dir needed)
-
-app.get('/api/admin/payments/config', requireAdminAuth, async (_req, res) => {
-  try {
-    const campusUpiId = await getSettingValue('CAMPUS_UPI_ID', CAMPUS_UPI_ID);
-    const campusUpiPayeeName = await getSettingValue('CAMPUS_UPI_PAYEE_NAME', CAMPUS_UPI_PAYEE_NAME);
-    const customUpiQrUrl = await getSettingValue('CUSTOM_UPI_QR_URL', '');
-    const dynamicUpiIntent = `upi://pay?pa=${encodeURIComponent(campusUpiId)}&pn=${encodeURIComponent(campusUpiPayeeName)}&cu=INR`;
-    const dynamicQrPreview = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(dynamicUpiIntent)}`;
-
-    res.json({
-      success: true,
-      campusUpiId,
-      campusUpiPayeeName,
-      customUpiQrUrl,
-      dynamicQrPreview,
-      defaultUpiId: CAMPUS_UPI_ID,
-      defaultPayeeName: CAMPUS_UPI_PAYEE_NAME,
-    });
-  } catch (err: any) {
-    res.status(500).json({ error: 'Failed to load payment configuration.' });
-  }
-});
-
-app.post('/api/admin/payments/config', requireAdminAuth, async (req, res) => {
-  try {
-    const { campusUpiId, campusUpiPayeeName, customUpiQrUrl } = req.body;
-    // Validate everything first so a bad field can't leave settings half-saved
-    const updates: Record<string, string> = {};
-    if (campusUpiId !== undefined) {
-      const v = validateUpiId(campusUpiId, true);
-      if (!v.valid) return res.status(400).json({ error: getError(v) });
-      updates.CAMPUS_UPI_ID = v.value;
-    }
-    if (campusUpiPayeeName !== undefined) {
-      const v = validateSafeText(campusUpiPayeeName, 'Payee name', 100, true);
-      if (!v.valid) return res.status(400).json({ error: getError(v) });
-      updates.CAMPUS_UPI_PAYEE_NAME = v.value;
-    }
-    // An uploaded QR is stored as a data: URL and sent back unchanged by the form; that is not a URL edit
-    if (customUpiQrUrl !== undefined && customUpiQrUrl !== await getSettingValue('CUSTOM_UPI_QR_URL', '')) {
-      const v = validateUrl(customUpiQrUrl);
-      if (!v.valid) return res.status(400).json({ error: getError(v) });
-      updates.CUSTOM_UPI_QR_URL = v.value;
-    }
-    for (const [key, value] of Object.entries(updates)) await setSettingValue(key, value);
-    res.json({ success: true, message: 'Payment settings saved successfully.' });
-  } catch (err: any) {
-    res.status(500).json({ error: 'Failed to update payment settings.' });
-  }
-});
-
-app.post('/api/admin/payments/qr-upload', requireAdminAuth, async (req, res) => {
-  try {
-    const imageData = String(req.body?.imageData || '');
-    const match = imageData.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
-    if (!match) return res.status(400).json({ error: 'QR image must be a JPEG, PNG, or WebP image.' });
-    const buffer = Buffer.from(match[2], 'base64');
-    if (!buffer.length || buffer.length > 5 * 1024 * 1024) {
-      return res.status(400).json({ error: 'QR image too large (max 5MB).' });
-    }
-    // Store base64 data URL directly in MongoDB — survives redeployments since no local disk is used
-    await setSettingValue('CUSTOM_UPI_QR_URL', imageData);
-
-    res.status(201).json({
-      success: true,
-      message: 'Custom UPI QR image uploaded and activated successfully.',
-      qrUrl: imageData
-    });
-  } catch (err: any) {
-    res.status(500).json({ error: err?.message || 'Failed to save QR image.' });
-  }
-});
-
-app.delete('/api/admin/payments/qr-custom', requireAdminAuth, async (_req, res) => {
-  try {
-    await setSettingValue('CUSTOM_UPI_QR_URL', '');
-    res.json({ success: true, message: 'Reverted to dynamically generated UPI QR code.' });
-  } catch (err: any) {
-    res.status(500).json({ error: 'Failed to reset QR image.' });
-  }
+  res.json({ success: true, message: `Campus handling charge updated to ₹${priceV.value}.` });
 });
 
 // Admin manual trigger to send customer confirmation email
 app.post('/api/admin/orders/:orderId/send-confirmation-email', requireAdminAuth, async (req, res) => {
   try {
     const { orderId } = req.params;
-    const order = await findOrderByOrderId(orderId);
+    const order = await findOrderByOrderId(String(orderId));
     if (!order) {
-      return res.status(404).json({ error: `Order "${orderId}" not found.` });
+      return res.status(404).json({ error: `Order ${orderId} was not found.` });
+    }
+    if (order.payment.verificationStatus !== 'VERIFIED') {
+      return await answerConflict(res, order.orderId, 'This email says the payment was received, so verify the payment first.');
     }
 
-    const { customerSent, adminSent } = await sendPaymentConfirmationEmails(order, true);
+    const { customerSent, adminSent } = await sendPaymentConfirmationEmails(order);
     if (!customerSent) {
       return res.status(502).json({ error: `Email to ${order.customer.email} could not be sent. Check the email service settings.` });
     }
+    await flagOrder(order.orderId, 'emailSentToCustomer');
     res.json({
       success: true,
       message: `Confirmation email sent successfully to ${order.customer.email}`,
@@ -1359,12 +1175,12 @@ app.post('/api/admin/orders/:orderId/send-confirmation-email', requireAdminAuth,
     });
   } catch (err: any) {
     console.error('Send confirmation email error:', err);
-    res.status(500).json({ error: err.message || 'Failed to dispatch confirmation email.' });
+    res.status(503).json({ error: 'The email could not be sent. Please try again.', code: 'TEMPORARY' });
   }
 });
 
 // 6. GET /api/orders/track - Order tracking (Order ID + Phone/Email)
-app.get('/api/orders/track', async (req, res) => {
+app.get('/api/orders/track', rateLimit('track', 60_000, 20), async (req, res) => {
   try {
     const orderIdRaw = sanitize(req.query.orderId);
     const phoneOrEmailRaw = sanitize(req.query.phone || req.query.email);
@@ -1400,125 +1216,99 @@ app.get('/api/orders/track', async (req, res) => {
         itemsTotal: order.itemsTotal,
         deliveryCharge: order.deliveryCharge,
         totalAmount: order.totalAmount,
-        payment: order.payment,
+        payment: { method: order.payment.method, verificationStatus: order.payment.verificationStatus, rejectionReason: order.payment.rejectionReason },
         createdAt: order.createdAt,
         updatedAt: order.updatedAt
       }
     });
   } catch (err: any) {
     console.error('Order tracking error:', err);
-    res.status(500).json({ error: 'Failed to retrieve order tracking info.' });
+    res.status(503).json({ error: 'We couldn\'t load this order. Please try again.', code: 'TEMPORARY' });
   }
 });
 
 // 7. GET /api/admin/orders - Admin list all orders (Protected by JWT Auth)
 app.get('/api/admin/orders', requireAdminAuth, async (req, res) => {
   try {
-    let orders = await getAllOrders();
-    const { pickupDate, status } = req.query;
-
-    if (pickupDate) {
-      orders = orders.filter(o => {
-        const dStr = typeof o.pickupDate === 'string' 
-          ? o.pickupDate.split('T')[0] 
-          : new Date(o.pickupDate).toISOString().split('T')[0];
-        return dStr === String(pickupDate);
-      });
+    const text = (value: unknown) => typeof value === 'string' ? value.trim() : '';
+    const status = text(req.query.status);
+    const pickupDate = text(req.query.pickupDate);
+    const before = text(req.query.before) ? new Date(text(req.query.before)) : undefined;
+    if ((before && isNaN(before.getTime())) || (pickupDate && !validateDate(pickupDate).valid)) {
+      return res.status(400).json({ error: 'That is not a valid date.' });
     }
-
-    if (status && status !== 'ALL') {
-      orders = orders.filter(o => o.status === status);
-    }
-
-    res.json(orders);
+    res.json(await getOrdersPage({
+      status: status === 'ALL' ? '' : status,
+      pickupDate,
+      search: text(req.query.search).slice(0, 100),
+      before,
+      limit: Math.min(200, Math.max(1, Math.floor(Number(req.query.limit)) || 100))
+    }));
   } catch (err: any) {
     console.error('Admin fetch orders error:', err);
-    res.status(500).json({ error: 'Failed to fetch admin orders.' });
+    res.status(503).json({ error: 'The orders couldn\'t be loaded. Please try again.', code: 'TEMPORARY' });
   }
 });
 
 // DELETE /api/admin/orders - Delete selected orders
 app.delete('/api/admin/orders', requireAdminAuth, async (req, res) => {
   try {
-    const { orderIds } = req.body;
+    const { orderIds } = req.body ?? {};
     if (!Array.isArray(orderIds) || orderIds.length === 0) {
       return res.status(400).json({ error: 'orderIds array is required' });
     }
-    const success = await deleteOrdersInDb(orderIds);
-    if (!success) {
-      return res.status(500).json({ error: 'Failed to delete orders' });
+    const refused = await deleteOrdersInDb(orderIds.map(String));
+    if (refused.length) {
+      return res.status(409).json({
+        error: `Nothing was deleted. ${refused.join(', ')} ${refused.length > 1 ? 'are paid and not finished' : 'is paid and not finished'}. Mark ${refused.length > 1 ? 'them' : 'it'} Completed or Cancelled first.`,
+        orderIds: refused
+      });
     }
-    res.json({ message: 'Orders deleted successfully' });
+    res.json({ success: true, message: 'Orders deleted successfully' });
   } catch (err: any) {
     console.error('Admin delete orders error:', err);
-    res.status(500).json({ error: 'Failed to delete orders.' });
+    res.status(503).json({ error: 'Failed to delete orders.', code: 'TEMPORARY' });
   }
 });
 
 // 8. PATCH /api/admin/orders/:orderId/status - Update order status (Protected by JWT Auth)
 app.patch('/api/admin/orders/:orderId/status', requireAdminAuth, async (req, res) => {
   try {
-    const { orderId } = req.params;
-    const { status } = req.body;
+    const orderId = String(req.params.orderId);
+    const { status, from } = req.body ?? {}; // from: the status the admin page was showing, if it says
 
-    const validStatuses: OrderStatus[] = [
-      'PAYMENT_PENDING', 
-      'PAYMENT_SUBMITTED', 
-      'PAID_VERIFIED', 
-      'PAYMENT_REJECTED', 
-      'PREPARING', 
-      'READY_FOR_PICKUP', 
-      'COMPLETED', 
-      'CANCELLED'
-    ];
-
-    if (!validStatuses.includes(status)) {
-      return res.status(400).json({ 
-        error: `Invalid status "${status}". Allowed values: ${validStatuses.join(', ')}` 
-      });
+    if (!Object.hasOwn(STATUS_TEXT, String(status))) {
+      return res.status(400).json({ error: 'That is not a valid order status.' });
     }
 
     const order = await findOrderByOrderId(orderId);
     if (!order) {
-      return res.status(404).json({ error: `Order "${orderId}" not found.` });
+      return res.status(404).json({ error: `Order ${orderId} was not found.` });
+    }
+    if (status === order.status || (from && from !== order.status)) return await answerConflict(res, orderId);
+    if (['PAID_VERIFIED', 'PREPARING', 'READY_FOR_PICKUP', 'COMPLETED'].includes(status) && order.payment.verificationStatus !== 'VERIFIED') {
+      return await answerConflict(res, orderId, 'The payment for this order is not verified yet. Choose "Payment to check", then tap Verify.');
     }
 
-    // Keep the payment record in step when admin uses the status dropdown instead of Verify/Reject
-    const paymentUpdates = status === 'PAID_VERIFIED'
-      ? { verificationStatus: 'VERIFIED' as const, verifiedAt: new Date().toISOString(), verifiedByAdminId: req.admin?.id || req.admin?._id }
-      : status === 'PAYMENT_REJECTED'
-      ? { verificationStatus: 'REJECTED' as const }
-      : undefined;
-    const updated = await updateOrderStatusInDb(orderId, status, paymentUpdates);
-    if (!updated) {
-      return res.status(500).json({ error: 'Failed to update order status in database.' });
-    }
+    // Keep the payment record in step with the payment statuses. Only Verify (or Razorpay) can mark it as verified.
+    const verificationStatus = ({ PAYMENT_PENDING: 'PENDING', PAYMENT_SUBMITTED: 'SUBMITTED', PAYMENT_REJECTED: 'REJECTED' } as const)[status as string];
+    const reason = status === 'PAYMENT_REJECTED' ? order.payment.rejectionReason || 'Payment could not be verified.' : undefined;
+    const updated = await updateOrderStatusInDb(orderId, status, { verificationStatus, rejectionReason: reason }, undefined, [order.status]);
+    if (!updated) return await answerConflict(res, orderId);
 
-    // Automatically send confirmation email when status is set to COMPLETED or PAID_VERIFIED
-    if (status === 'COMPLETED' || status === 'PAID_VERIFIED') {
-      await sendPaymentConfirmationEmails(updated).then(mailRes => {
-        console.log(`✉️ Automatic confirmation email sent for order ${orderId} (${status}): customer=${mailRes.customerSent}`);
-      }).catch(mailErr => {
-        console.error('Automatic email sending error:', mailErr);
-      });
-    }
-    if (status === 'PAID_VERIFIED' && order.status !== status) await sendOrderConfirmedWhatsApp(updated);
-
-    // Mirror status update to Notion database row
-    if (updated.notion?.pageId) {
-      await updateNotionOrderStatus(updated.notion.pageId, status).catch(err =>
-        console.error('Admin status update Notion error:', err)
-      );
-    }
+    await Promise.all([
+      updated.notion?.pageId && updateNotionOrderStatus(updated.notion.pageId, status),
+      status === 'PAYMENT_REJECTED' && sendRejectionEmail(updated)
+    ]);
 
     res.json({
       success: true,
-      message: `Order status updated to ${status}`,
+      message: `Order status updated to ${STATUS_TEXT[updated.status]}`,
       order: updated
     });
   } catch (err: any) {
     console.error('Admin update status error:', err);
-    res.status(500).json({ error: 'Failed to update order status.' });
+    res.status(503).json({ error: 'Failed to update order status.', code: 'TEMPORARY' });
   }
 });
 
@@ -1527,12 +1317,23 @@ const distDir = path.resolve('./dist');
 if (fs.existsSync(distDir)) {
   app.use(express.static(distDir));
   app.get('/{*splat}', (req, res, next) => {
-    if (req.path.startsWith('/api') || req.path.startsWith('/uploads')) {
+    if (req.path.startsWith('/api')) {
       return next();
     }
     res.sendFile(path.join(distDir, 'index.html'));
   });
 }
+
+// Anything a route didn't handle, such as a database that doesn't answer. Never a reason to sign anyone out.
+app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (res.headersSent) return next(err);
+  const status = Number(err?.status);
+  if (status >= 400 && status < 500) {
+    return res.status(status).json({ error: status === 413 ? 'That is too large to send.' : 'Something in this request was not right. Please try again.' });
+  }
+  console.error(`${req.method} ${req.path} failed:`, err);
+  res.status(503).json({ error: 'CakeCampus has a short problem. Please try again in a minute.', code: 'TEMPORARY' });
+});
 
 // Initialize database & Start server (Vercel imports the app instead, see api/index.ts)
 if (!process.env.VERCEL) {

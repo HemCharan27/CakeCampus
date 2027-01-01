@@ -78,6 +78,9 @@ export interface CartItem {
   unitPrice: number;
   qty: number;
   lineTotal: number;
+  // Worked out from the current menu, never saved
+  previousPrice?: number; // what one cost when it was added, if that has changed
+  unavailable?: string; // why it can no longer be ordered
 }
 
 export type CanonicalOrderStatus = 
@@ -128,15 +131,15 @@ export interface OrderData {
   status: CanonicalOrderStatus;
   payment: {
     method: 'UPI_QR' | 'RAZORPAY';
-    upiId: string;
-    payeeName: string;
-    upiNote: string;
+    upiId?: string; // only on orders from before Razorpay
     utr?: string;
-    screenshotUrl?: string;
+    razorpayPaymentId?: string;
     submittedAt?: string;
     verifiedAt?: string;
     verificationStatus: 'PENDING' | 'SUBMITTED' | 'VERIFIED' | 'REJECTED';
     rejectionReason?: string;
+    late?: boolean; // paid after the cutoff
+    test?: boolean; // a practice payment: no real money
   };
   notion?: {
     pageId?: string;
@@ -157,4 +160,5 @@ export type ScreenType =
   | 'track'
   | 'about'
   | 'contact'
+  | 'policies'
   | 'admin';
