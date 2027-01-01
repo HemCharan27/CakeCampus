@@ -3,13 +3,14 @@ import { useApp } from '../../context/AppContext';
 import { ArrowLeft, Check, ShoppingBag } from 'lucide-react';
 import { DietaryBadge } from '../common/DietaryBadge';
 import { Stepper } from '../common/Stepper';
-import { SUPPORT } from '../../config';
+import { MenuStatus } from '../common/MenuStatus';
+import { CHARGE_LABEL, SUPPORT } from '../../config';
 
 // A rough guide for the standard sizes; other sizes simply show no estimate
 const SERVES: Record<string, string> = { '0.5kg': '4 to 6', '1kg': '8 to 10', '1.5kg': '12 to 15', '2kg': '16 to 20' };
 
 export const CakeDetailScreen: React.FC = () => {
-  const { selectedCake, setCurrentScreen, addToCart, cart, selectedCollege } = useApp();
+  const { selectedCake, cakes, orderCharge, setCurrentScreen, addToCart, cart, selectedCollege, formatPrice } = useApp();
 
   const [selectedWeightKey, setSelectedWeightKey] = useState<string>(
     selectedCake?.weights[0]?.key || '1kg'
@@ -35,10 +36,11 @@ export const CakeDetailScreen: React.FC = () => {
     }
   }, [selectedCake?.id]);
 
-  if (!selectedCake) {
-    return (
+  // Opened from a link: the menu may still be loading, or the item may be gone. Hidden items only reach this page after an admin visit.
+  if (!selectedCake || selectedCake.isAvailable === false) {
+    return cakes.length === 0 ? <MenuStatus /> : (
       <div className="page text-center space-y-6">
-        <p className="text-xl font-bold">No item selected</p>
+        <h1 className="font-serif text-2xl">This item is no longer on the menu</h1>
         <button onClick={() => setCurrentScreen('catalog')} className="btn-primary">Back to the menu</button>
       </div>
     );
@@ -121,11 +123,11 @@ export const CakeDetailScreen: React.FC = () => {
 
   const extras = (title: string, options: { key: string; extra: number }[], selected: string[], toggle: (key: string) => void) => options.length > 0 && (
     <fieldset>
-      <legend className="font-serif text-2xl">{title} <span className="font-normal text-muted text-base">(optional)</span></legend>
+      <legend className="font-serif text-2xl">{title} <span className="font-sans font-normal text-muted text-base">(optional)</span></legend>
       <div className="divide-y divide-line">
         {options.map(o => (
           <button key={o.key} type="button" aria-pressed={selected.includes(o.key)} onClick={() => toggle(o.key)} className={row}>
-            {mark(selected.includes(o.key), 'rounded-md')}<span className="flex-1">{o.key}</span><span className="text-muted">+₹{o.extra}</span>
+            {mark(selected.includes(o.key), 'rounded-md')}<span className="flex-1 min-w-0 wrap-anywhere">{o.key}</span><span className="text-muted">+{formatPrice(o.extra)}</span>
           </button>
         ))}
       </div>
@@ -138,7 +140,7 @@ export const CakeDetailScreen: React.FC = () => {
         <ArrowLeft className="w-4 h-4" />Back to the menu
       </button>
 
-      <div className="grid md:grid-cols-2 gap-5 md:gap-16 items-start">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-16 items-start">
         <div className="relative md:sticky md:top-28 space-y-3">
           <div className="aspect-square md:rounded-3xl overflow-hidden bg-blush">
             <img src={selectedCake.images[activeImageIndex] || selectedCake.images[0]} alt={selectedCake.name} className="w-full h-full object-cover" />
@@ -176,12 +178,12 @@ export const CakeDetailScreen: React.FC = () => {
                 return (
                   <button key={w.key} type="button" aria-pressed={active} onClick={() => setSelectedWeightKey(w.key)} className={`min-h-18 px-2 rounded-2xl border-2 text-center ${active ? 'border-berry bg-cream' : 'border-ink/20 hover:border-ink'}`}>
                     <span className="block font-semibold">{w.key}</span>
-                    <span className="block text-muted">₹{w.price}</span>
+                    <span className="block text-muted">{formatPrice(w.price)}</span>
                   </button>
                 );
               })}
             </div>
-            {isCake && serves && <p className="text-sm text-muted mt-3 md:text-lg">{selectedWeightKey} serves about {serves} people.</p>}
+            {isCake && serves && <p className="text-sm text-muted mt-3">{selectedWeightKey} serves about {serves} people.</p>}
           </fieldset>
 
           <fieldset>
@@ -189,7 +191,7 @@ export const CakeDetailScreen: React.FC = () => {
             <div className="divide-y divide-line">
               {selectedCake.flavours.map(f => (
                 <button key={f.key} type="button" aria-pressed={selectedFlavourKey === f.key} onClick={() => setSelectedFlavourKey(f.key)} className={row}>
-                  {mark(selectedFlavourKey === f.key, 'rounded-full')}<span className="flex-1">{f.key}</span><span className="text-muted">{f.extra > 0 ? `+₹${f.extra}` : 'Included'}</span>
+                  {mark(selectedFlavourKey === f.key, 'rounded-full')}<span className="flex-1 min-w-0 wrap-anywhere">{f.key}</span><span className="text-muted">{f.extra > 0 ? `+${formatPrice(f.extra)}` : 'Included'}</span>
                 </button>
               ))}
             </div>
@@ -207,9 +209,9 @@ export const CakeDetailScreen: React.FC = () => {
                 </div>
               )}
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <Stepper qty={qty} label={selectedCake.name} onChange={q => setQty(Math.max(1, q))} />
-              <button onClick={handleAddToCart} className="btn-primary flex-1">Add to cart, ₹{lineTotal}</button>
+              <button onClick={handleAddToCart} className="btn-primary flex-1">Add to cart, {formatPrice(lineTotal)}</button>
             </div>
           </div>
 
@@ -217,8 +219,9 @@ export const CakeDetailScreen: React.FC = () => {
             {([
               ['Collect from', `${selectedCollege.pickupPoint}, ${SUPPORT.pickupHours}`],
               ['Order by', '6 PM the day before pickup'],
+              ...(orderCharge > 0 ? [[CHARGE_LABEL, `${formatPrice(orderCharge)} for the whole order, added in your cart`]] : []),
               ...(isCake ? [['Name on cake', 'Add up to 45 characters at checkout']] : []),
-              ['Allergies', <>Ask us about ingredients before you order: <a className="text-berry font-semibold underline underline-offset-4" href={`tel:${SUPPORT.phone.replace(/\s/g, '')}`}>{SUPPORT.phone}</a></>],
+              ['Allergies', <>Ask us about ingredients before you order: <a className="whitespace-nowrap text-berry font-semibold underline underline-offset-4" href={`tel:${SUPPORT.phone.replace(/\s/g, '')}`}>{SUPPORT.phone}</a></>],
               ['Cart limit', `3 different items in one order (${cart.length} in your cart)`]
             ] as [string, React.ReactNode][]).map(([term, text]) => (
               <React.Fragment key={term}><dt className="font-semibold text-ink">{term}</dt><dd className="mb-2.5 sm:mb-0">{text}</dd></React.Fragment>

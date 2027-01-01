@@ -9,7 +9,7 @@ let certsExpireAt = 0;
 
 const getGoogleCerts = async (): Promise<Record<string, string>> => {
   if (Date.now() >= certsExpireAt) {
-    const res = await fetch(CERTS_URL);
+    const res = await fetch(CERTS_URL, { signal: AbortSignal.timeout(8000) });
     if (!res.ok) throw new Error(`Failed to fetch Google certificates (${res.status}).`);
     certs = await res.json() as Record<string, string>;
     const maxAge = Number(/max-age=(\d+)/.exec(res.headers.get('cache-control') || '')?.[1] || 0);

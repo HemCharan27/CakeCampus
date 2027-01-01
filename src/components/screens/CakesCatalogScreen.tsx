@@ -4,23 +4,26 @@ import { Search, X } from 'lucide-react';
 import { CakeCard } from '../common/CakeCard';
 import { DietaryBadge } from '../common/DietaryBadge';
 import { MenuStatus } from '../common/MenuStatus';
+import { searchMenu } from '../../menuSearch';
+
+// Kept while the site is open, so the choice is still there after looking at a cake
+let lastDietary: 'all' | 'eggless' | 'egg' = 'all';
 
 export const CakesCatalogScreen: React.FC = () => {
   const { cakes: allCakes, catalogSection, setCatalogSection, searchQuery, setSearchQuery, selectedCategory, setSelectedCategory } = useApp();
-  const [dietaryFilter, setDietaryFilter] = useState<'all' | 'eggless' | 'egg'>('all');
+  const [dietaryFilter, setDietary] = useState(lastDietary);
+  const setDietaryFilter = (value: typeof lastDietary) => { lastDietary = value; setDietary(value); };
 
   // The admin screen loads hidden items into the same list
   const cakes = allCakes.filter(c => c.isAvailable !== false);
-  const sectionItems = cakes.filter(c => (c.itemType === 'biscuit') === (catalogSection === 'biscuits'));
+  const hasBiscuits = cakes.some(c => c.itemType === 'biscuit');
+  const sectionItems = cakes.filter(c => (c.itemType === 'biscuit') === (hasBiscuits && catalogSection === 'biscuits'));
   const categories = ['All', ...new Set(sectionItems.map(c => c.category).filter((c): c is string => !!c))];
 
   // A search looks through the whole menu, cakes and biscuits together
-  const q = searchQuery.trim().toLowerCase();
-  const items = (q ? cakes : sectionItems).filter(c =>
-    (q ? [c.name, c.description, c.category].some(t => t?.toLowerCase().includes(q))
-       : selectedCategory === 'All' || c.category?.toLowerCase() === selectedCategory.toLowerCase()) &&
-    (dietaryFilter === 'all' || (c.dietary || 'eggless') === dietaryFilter)
-  );
+  const q = searchQuery.trim();
+  const items = (q ? searchMenu(cakes, q) : sectionItems.filter(c => selectedCategory === 'All' || c.category?.toLowerCase() === selectedCategory.toLowerCase()))
+    .filter(c => dietaryFilter === 'all' || (c.dietary || 'eggless') === dietaryFilter);
 
   const chooseSection = (section: 'cakes' | 'biscuits') => { setCatalogSection(section); setSelectedCategory('All'); };
   const clearFilters = () => { setSearchQuery(''); setSelectedCategory('All'); setDietaryFilter('all'); };
@@ -28,14 +31,14 @@ export const CakesCatalogScreen: React.FC = () => {
   return (
     <div className="max-w-7xl mx-auto px-5 sm:px-8 pt-5 md:pt-12 pb-44 md:pb-20">
       <div className="md:flex md:items-end md:justify-between md:gap-8">
-        <div role="group" aria-label="Cakes or biscuits" className="flex gap-6">
+        {!hasBiscuits ? <h1 className="min-h-11 font-serif text-4xl md:text-5xl">Cakes</h1> : <div role="group" aria-label="Cakes or biscuits" className="flex flex-wrap gap-x-6">
           <h1 className="sr-only">Menu</h1>
           {(['cakes', 'biscuits'] as const).map(s => (
             <button key={s} onClick={() => chooseSection(s)} aria-pressed={catalogSection === s} className={`min-h-11 font-serif text-4xl md:text-5xl ${catalogSection === s ? '' : 'text-muted hover:text-ink'}`}>
               {s === 'cakes' ? 'Cakes' : 'Biscuits'}
             </button>
           ))}
-        </div>
+        </div>}
         <label className="relative block mt-4 md:mt-0 md:w-96">
           <span className="sr-only">Search the menu</span>
           <Search className="w-5 h-5 text-muted absolute left-5 top-1/2 -translate-y-1/2" />
@@ -45,7 +48,7 @@ export const CakesCatalogScreen: React.FC = () => {
 
       <div className="mt-4 md:mt-7 flex flex-col md:flex-row md:justify-between gap-1 md:gap-6">
         {q ? (
-          <p role="status" className="min-h-11 flex items-center font-semibold">{items.length} result{items.length !== 1 && 's'} for “{searchQuery.trim()}”</p>
+          <p role="status" className="min-h-11 flex items-center font-semibold">{items.length} result{items.length !== 1 && 's'} for “{q}”</p>
         ) : (
           <div role="group" aria-label="Category" className="flex gap-6 overflow-x-auto no-scrollbar -mx-5 px-5 md:mx-0 md:px-0">
             {categories.map(name => {

@@ -6,6 +6,7 @@ import { Footer } from './components/Footer';
 import { CartBar } from './components/CartBar';
 import { AuthModal } from './components/AuthModal';
 
+import { ScreenType } from './types';
 import { SignInScreen } from './components/screens/SignInScreen';
 import { HomeScreen } from './components/screens/HomeScreen';
 import { CakesCatalogScreen } from './components/screens/CakesCatalogScreen';
@@ -16,11 +17,17 @@ import { SuccessScreen } from './components/screens/SuccessScreen';
 import { OrderTrackScreen } from './components/screens/OrderTrackScreen';
 import { AboutScreen } from './components/screens/AboutScreen';
 import { ContactScreen } from './components/screens/ContactScreen';
+import { PoliciesScreen } from './components/screens/PoliciesScreen';
 import { AdminScreen } from './components/screens/AdminScreen';
+
+const TITLES: Partial<Record<ScreenType, string>> = {
+  catalog: 'Menu', cart: 'Your cart', checkout: 'Checkout', success: 'Order placed', track: 'My orders', about: 'About', contact: 'Help and contact', policies: 'Refunds and policies', admin: 'Admin'
+};
 
 const AppContent: React.FC = () => {
   const {
     currentScreen,
+    selectedCake,
     customerToken,
     customerUser,
     isAuthModalOpen,
@@ -33,6 +40,21 @@ const AppContent: React.FC = () => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [currentScreen]);
 
+  const isSignedOut = currentScreen !== 'admin' && currentScreen !== 'policies' && !customerToken && !customerUser;
+  const title = isSignedOut ? 'Sign in' : currentScreen === 'cake-detail' ? selectedCake?.name || 'Menu' : TITLES[currentScreen];
+  const page = isSignedOut ? 'signin' : currentScreen === 'cake-detail' ? `cake ${selectedCake?.id}` : currentScreen;
+  const lastPage = React.useRef('');
+  React.useEffect(() => {
+    document.title = title ? `${title} | CakeCampus` : 'CakeCampus | Fresh cakes, picked up on campus';
+    // Keyboard and screen-reader users start at the heading of the page they moved to
+    const heading = document.querySelector('h1');
+    if (lastPage.current && lastPage.current !== page && heading) {
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
+    lastPage.current = page;
+  }, [page, title]);
+
   if (currentScreen === 'admin') {
     return (
       <div className="min-h-screen bg-white text-ink flex flex-col font-sans">
@@ -41,7 +63,11 @@ const AppContent: React.FC = () => {
     );
   }
 
-  if (!customerToken && !customerUser) {
+  if (currentScreen === 'policies' && !customerToken && !customerUser) {
+    return <main className="min-h-screen bg-white text-ink font-sans"><PoliciesScreen /></main>;
+  }
+
+  if (isSignedOut) {
     return <SignInScreen />;
   }
 
@@ -56,6 +82,7 @@ const AppContent: React.FC = () => {
       case 'track':       return <OrderTrackScreen />;
       case 'about':       return <AboutScreen />;
       case 'contact':     return <ContactScreen />;
+      case 'policies':    return <PoliciesScreen />;
       default:            return <HomeScreen />;
     }
   };

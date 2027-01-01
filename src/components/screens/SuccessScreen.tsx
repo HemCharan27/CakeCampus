@@ -1,19 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import confetti from 'canvas-confetti';
-import { Copy, Check, MapPin, CalendarDays } from 'lucide-react';
+import { Copy, Check, MapPin, CalendarDays, MessageSquareText } from 'lucide-react';
 import { DateTime } from 'luxon';
-import { SUPPORT } from '../../config';
+import { TestPaymentNote } from '../common/PaymentNotes';
+import { CHARGE_LABEL, formatPrice, SUPPORT } from '../../config';
 
 export const SuccessScreen: React.FC = () => {
-  const { lastCreatedOrder, setCurrentScreen, setTrackingOrderId, setTrackingPhoneOrEmail } = useApp();
+  const { lastCreatedOrder, setCurrentScreen, setTrackingOrderId } = useApp();
 
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (!lastCreatedOrder) return;
     try {
-      confetti({ particleCount: 100, spread: 80, origin: { y: 0.55 }, colors: ['#b01e33', '#f6e6df', '#3a221c', '#d9a441'] });
+      confetti({ disableForReducedMotion: true, particleCount: 100, spread: 80, origin: { y: 0.55 }, colors: ['#b01e33', '#f6e6df', '#3a221c', '#d9a441'] });
     } catch { /* ignore */ }
   }, []);
 
@@ -30,13 +31,11 @@ export const SuccessScreen: React.FC = () => {
 
   const handleTrack = () => {
     setTrackingOrderId(lastCreatedOrder.orderId);
-    setTrackingPhoneOrEmail(lastCreatedOrder.customer.phone || lastCreatedOrder.customer.email);
     setCurrentScreen('track');
   };
 
   const copyOrderId = () => {
-    navigator.clipboard.writeText(lastCreatedOrder.orderId);
-    setCopied(true);
+    navigator.clipboard?.writeText(lastCreatedOrder.orderId).then(() => setCopied(true), () => undefined);
   };
 
   const isPaid = lastCreatedOrder.status === 'PAID_VERIFIED';
@@ -45,11 +44,13 @@ export const SuccessScreen: React.FC = () => {
     <div className="max-w-xl mx-auto px-5 pt-10 pb-28 md:pb-12 space-y-5">
       <div className="text-center">
         <span className="mx-auto w-16 h-16 rounded-full bg-emerald-700 text-white flex items-center justify-center"><Check className="w-9 h-9" strokeWidth={3} /></span>
-        <h1 className="font-serif text-4xl md:text-5xl leading-tight mt-5">Your order is in, {lastCreatedOrder.customer.name.split(' ')[0]}</h1>
+        <h1 className="font-serif text-4xl md:text-5xl leading-tight mt-5">{isPaid ? 'Order confirmed' : 'Your order is in'}</h1>
         <p className="text-muted mt-2">{isPaid
-          ? 'We’ve received your payment and your order is confirmed.'
+          ? `Thank you, ${lastCreatedOrder.customer.name.split(' ')[0]}. We’ve received your payment.`
           : 'We’re checking your payment and will confirm your order soon.'}</p>
       </div>
+      <TestPaymentNote show={Boolean(lastCreatedOrder.payment?.test)} />
+      {lastCreatedOrder.payment?.late && <p className="p-4 rounded-2xl bg-amber-50 text-amber-950"><strong>Your payment reached us after the 6 PM cutoff.</strong> Call us on <a href={`tel:${SUPPORT.phone.replace(/\s/g, '')}`} className="font-semibold underline underline-offset-4">{SUPPORT.phone}</a> to check your pickup day.</p>}
 
       <section className="rounded-3xl bg-cream p-6 space-y-4">
         <div className="flex items-center justify-between gap-3">
@@ -60,6 +61,7 @@ export const SuccessScreen: React.FC = () => {
         </div>
         <p className="flex gap-3"><CalendarDays className="w-5 h-5 shrink-0 mt-0.5" /><span>{pickupDate}<span className="block text-sm text-cocoa">{SUPPORT.pickupHours}</span></span></p>
         <p className="flex gap-3"><MapPin className="w-5 h-5 shrink-0 mt-0.5" /><span>{lastCreatedOrder.pickupPoint || 'CakeCampus Point'}<span className="block text-sm text-cocoa">{lastCreatedOrder.college}</span></span></p>
+        {lastCreatedOrder.cakeMessage && <p className="flex gap-3"><MessageSquareText className="w-5 h-5 shrink-0 mt-0.5" /><span className="min-w-0 wrap-anywhere">{lastCreatedOrder.cakeMessage}<span className="block text-sm text-cocoa">Your message on the cake</span></span></p>}
         <p className="border-t border-berry/15 pt-3 text-sm text-cocoa">Bring your order ID or roll number ({lastCreatedOrder.customer.rollNumber}) to the counter.</p>
       </section>
 
@@ -72,11 +74,11 @@ export const SuccessScreen: React.FC = () => {
                 <p className="font-semibold">{item.qty} × {item.cakeNameSnapshot}</p>
                 <p className="text-sm text-muted">{[item.weightKey, item.flavourKey, ...(item.toppingKeys || []), ...(item.addOnKeys || [])].join(', ')}</p>
               </div>
-              <span className="font-semibold">₹{item.lineTotal}</span>
+              <span className="font-semibold">{formatPrice(item.lineTotal)}</span>
             </li>
           ))}
-          <li className="py-3 flex justify-between text-muted"><span>Campus delivery</span><span>₹{lastCreatedOrder.deliveryCharge}</span></li>
-          <li className="pt-3 flex justify-between text-lg font-bold"><span>Total</span><span>₹{lastCreatedOrder.totalAmount}</span></li>
+          <li className="py-3 flex justify-between text-muted"><span>{CHARGE_LABEL}</span><span>{formatPrice(lastCreatedOrder.deliveryCharge)}</span></li>
+          <li className="pt-3 flex justify-between text-lg font-bold"><span>Total</span><span>{formatPrice(lastCreatedOrder.totalAmount)}</span></li>
         </ul>
       </section>
 

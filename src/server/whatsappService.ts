@@ -51,7 +51,7 @@ export const sendOrderConfirmedWhatsApp = async (order: OrderDocument): Promise<
     sendTemplate(customer.phone, CUSTOMER_TEMPLATE, [customer.name, orderId, totalAmount, pickupDate, pickupPoint]),
     sendTemplate(process.env.ADMIN_WHATSAPP_NUMBER || '', ADMIN_TEMPLATE, [
       orderId, totalAmount, `${customer.name}, ${customer.phone}, ${customer.rollNumber}`,
-      itemList, order.cakeMessage, `${pickupDate} at ${pickupPoint}`, order.payment.utr
+      itemList, order.cakeMessage, `${pickupDate} at ${pickupPoint}`, `${order.payment.utr || 'None'}${order.payment.late ? ' (after the 6 PM cutoff)' : ''}${order.payment.test ? ' (TEST, no real money)' : ''}`
     ])
   ]);
 };

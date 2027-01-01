@@ -1,22 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { ShoppingBag, LogOut, PackageCheck, Info, MessageSquare, Shield, Search } from 'lucide-react';
 import { ScreenType } from '../types';
-import { orderDeadline } from '../config';
+import { useDeadline } from './common/useDeadline';
 
 const NAV: [ScreenType, string][] = [['catalog', 'Menu'], ['track', 'My orders'], ['contact', 'Help']];
 
 export const Header: React.FC = () => {
-  const { currentScreen, setCurrentScreen, cart, itemsTotal, customerUser, selectedCollege, logoutCustomer, setIsAuthModalOpen, setAuthModalMode, customerOrders } = useApp();
+  const { currentScreen, setCurrentScreen, cart, itemsTotal, customerUser, selectedCollege, logoutCustomer, setIsAuthModalOpen, setAuthModalMode, customerOrders, formatPrice } = useApp();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
-  // Keeps the countdown to 6 PM moving
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const timer = setInterval(() => tick(n => n + 1), 30_000);
-    return () => clearInterval(timer);
-  }, []);
-  const { pickupDay, timeLeft } = orderDeadline();
+  const { pickupDay, timeLeft } = useDeadline();
 
   const menu: { icon: any; label: string; onClick: () => void }[] = [
     { icon: PackageCheck, label: `My orders (${customerOrders.length})`, onClick: () => setCurrentScreen('track') },
@@ -30,8 +24,8 @@ export const Header: React.FC = () => {
   const isShopping = currentScreen === 'home' || currentScreen === 'catalog';
 
   return (
-    <header className={`${isShopping ? '' : 'hidden md:block'} sticky top-0 z-40 bg-white border-b border-line`}>
-      <div className="max-w-7xl mx-auto px-5 sm:px-8 h-16 md:h-20 flex items-center gap-2 md:gap-4">
+    <header className={`${isShopping ? '' : 'hidden md:block'} sticky short:static top-0 z-40 bg-white border-b border-line`}>
+      <div className="max-w-7xl mx-auto px-5 sm:px-8 min-h-16 md:min-h-20 flex flex-wrap items-center gap-2 md:gap-4">
         <button onClick={() => setCurrentScreen('home')} className="font-serif text-2xl md:text-3xl min-h-11">CakeCampus</button>
         <p className="hidden lg:block ml-4 text-sm leading-snug">
           <span className="block font-semibold">Pickup {pickupDay}, {timeLeft} left to order</span>
@@ -75,7 +69,7 @@ export const Header: React.FC = () => {
 
         {/* Phones use CartBar and BottomNav */}
         <button onClick={() => setCurrentScreen('cart')} className="hidden md:inline-flex items-center gap-2 h-12 px-5 rounded-full bg-berry text-white font-semibold whitespace-nowrap hover:bg-berry-deep">
-          <ShoppingBag className="w-5 h-5" />{cart.length ? `₹${itemsTotal}` : 'Cart'}{cart.length > 0 && <span className="sr-only"> in your cart</span>}
+          <ShoppingBag className="w-5 h-5" />{cart.length ? formatPrice(itemsTotal) : 'Cart'}{cart.length > 0 && <span className="sr-only"> in your cart</span>}
         </button>
       </div>
     </header>

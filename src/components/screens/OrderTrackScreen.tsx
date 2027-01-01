@@ -1,14 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
-import { Check, ChevronDown, Loader2, MapPin, RefreshCw } from 'lucide-react';
+import { Check, ChevronDown, MapPin, RefreshCw } from 'lucide-react';
 import { DateTime } from 'luxon';
 import { PageHead } from '../common/PageHead';
+import { TestPaymentNote } from '../common/PaymentNotes';
 import { CanonicalOrderStatus, OrderData } from '../../types';
-import { API_BASE } from '../../config';
+import { CHARGE_LABEL, formatPrice, orderDeadline, SUPPORT } from '../../config';
 
 const STATUS_STEPS: { key: CanonicalOrderStatus; label: string; desc: string }[] = [
-  { key: 'PAYMENT_PENDING', label: 'Order placed', desc: 'Pay by UPI and send us the reference number and screenshot.' },
-  { key: 'PAYMENT_SUBMITTED', label: 'Checking your payment', desc: 'We have your payment details and are checking them.' },
+  { key: 'PAYMENT_PENDING', label: 'Order placed', desc: 'Pay online to confirm your order.' },
+  { key: 'PAYMENT_SUBMITTED', label: 'Checking your payment', desc: 'We’re checking the payment you sent. Please don’t pay again.' },
   { key: 'PAID_VERIFIED', label: 'Payment confirmed', desc: 'Your order is booked with the baker.' },
   { key: 'PREPARING', label: 'Being made', desc: 'The baker is preparing your order.' },
   { key: 'READY_FOR_PICKUP', label: 'Ready to collect', desc: 'Your order is waiting at the pickup point.' },
@@ -20,31 +21,32 @@ export const STATUS_LABELS = {
   PAYMENT_PENDING: 'Payment needed', PAYMENT_REJECTED: 'Payment problem', CANCELLED: 'Cancelled'
 } as Record<CanonicalOrderStatus, string>;
 
-const pickupDay = (date: string) => DateTime.fromISO(new Date(date).toISOString().split('T')[0]).toFormat('ccc, d LLL');
+const missingOrder = 'Missing an older order? Sign out and continue with Google using the same email, or contact us.';
+
+const isoDay = (date: string) => new Date(date).toISOString().split('T')[0];
+const callUs = <a href={`tel:${SUPPORT.phone.replace(/\s/g, '')}`} className="font-semibold underline underline-offset-4 whitespace-nowrap">{SUPPORT.phone}</a>;
+export const pickupDay = (date: string) => DateTime.fromISO(isoDay(date)).toFormat('ccc, d LLL');
 
 export const OrderTrackScreen: React.FC = () => {
   const { 
     setCurrentScreen,
-    customerUser,
+    customerToken,
     customerOrders,
+    ordersError,
     fetchCustomerOrders,
     setIsAuthModalOpen,
     setAuthModalMode,
     trackingOrderId,
-    setTrackingOrderId,
-    setResumePayment
+    openPayment
   } = useApp();
 
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(Boolean(customerToken));
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(trackingOrderId || null);
 
   // Fetch fresh orders on component mount
   useEffect(() => {
-    if (customerUser) {
-      setIsLoading(true);
-      fetchCustomerOrders().finally(() => setIsLoading(false));
-    }
-  }, [customerUser?.id]);
+    if (customerToken) refresh();
+  }, [customerToken]);
 
   // Default to selecting trackingOrderId or the first order if none selected
   useEffect(() => {
@@ -55,32 +57,13 @@ export const OrderTrackScreen: React.FC = () => {
     }
   }, [customerOrders, trackingOrderId]);
 
-  const [payError, setPayError] = useState<{ orderId: string; message: string } | null>(null);
-  const [isOpeningPayment, setIsOpeningPayment] = useState(false);
-
-  const handlePay = async (order: OrderData) => {
-    setPayError(null);
-    setIsOpeningPayment(true);
-    try {
-      const res = await fetch(`${API_BASE}/api/orders/${order.orderId}/payment`);
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not open payment. Please try again.');
-      setTrackingOrderId(order.orderId); // so coming back shows this order
-      setResumePayment({ ...data, order });
-      setCurrentScreen('checkout');
-    } catch (err: any) {
-      setPayError({ orderId: order.orderId, message: err.message });
-      setIsOpeningPayment(false);
-    }
-  };
-
   const refresh = () => {
     setIsLoading(true);
     fetchCustomerOrders().finally(() => setIsLoading(false));
   };
 
   const head = <PageHead title="My orders" onBack={() => setCurrentScreen('home')} backLabel="Back to home">
-    {customerUser && <button onClick={refresh} className="min-h-11 px-2 -mr-2 font-semibold text-berry inline-flex items-center gap-1.5"><RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />Refresh</button>}
+    {customerToken && <button onClick={refresh} className="min-h-11 px-2 -mr-2 font-semibold text-berry inline-flex items-center gap-1.5"><RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />Refresh</button>}
   </PageHead>;
   const message = (title: string, text: string, button: string, onClick: () => void) => (
     <>
@@ -93,11 +76,22 @@ export const OrderTrackScreen: React.FC = () => {
     </>
   );
 
-  if (!customerUser) return message('Sign in to see your orders', 'Your orders are saved with your account.', 'Sign in', () => {
+  if (!customerToken) return message('Sign in to see your orders', 'Your orders are saved with your account.', 'Sign in', () => {
     setAuthModalMode('login');
     setIsAuthModalOpen(true);
   });
-  if (!isLoading && customerOrders.length === 0) return message('No orders yet', 'When you place an order, you can follow it here.', 'See the menu', () => setCurrentScreen('catalog'));
+  if (customerOrders.length === 0 && isLoading) return <>{head}<p role="status" className="py-14 text-center text-muted">Loading your orders…</p></>;
+  if (customerOrders.length === 0 && ordersError) return (
+    <>
+      {head}
+      <div role="alert" className="py-14 px-5 text-center space-y-4">
+        <p className="text-xl font-bold">We couldn’t load your orders</p>
+        <p className="text-muted">Your orders are safe. Check your connection and try again.</p>
+        <button onClick={refresh} className="btn-line">Try again</button>
+      </div>
+    </>
+  );
+  if (customerOrders.length === 0) return message('No orders yet', `When you place an order, you can follow it here. ${missingOrder}`, 'See the menu', () => setCurrentScreen('catalog'));
 
   const timeline = (order: OrderData) => {
     const current = STATUS_STEPS.findIndex(s => s.key === order.status);
@@ -130,10 +124,15 @@ export const OrderTrackScreen: React.FC = () => {
     <div className="min-h-dvh md:min-h-0">
       {head}
       <div className="max-w-3xl md:max-w-7xl mx-auto px-5 sm:px-8 pt-2 pb-40 md:py-10 space-y-4">
+        {ordersError && !isLoading && (
+          <div role="alert" className="notice-error flex items-center justify-between gap-3">We couldn’t refresh your orders, so this may be out of date.<button onClick={refresh} className="min-h-11 font-bold underline underline-offset-4 whitespace-nowrap">Try again</button></div>
+        )}
         {customerOrders.map(order => {
           const isOpen = selectedOrderId === order.orderId;
           const isProblem = order.status === 'CANCELLED' || order.status === 'PAYMENT_REJECTED';
-          const needsPayment = order.status === 'PAYMENT_PENDING' || order.status === 'PAYMENT_REJECTED';
+          const needsPayment = order.status === 'PAYMENT_PENDING';
+          // Payment closes at 6 PM the day before
+          const isClosed = needsPayment && isoDay(order.pickupDate) < orderDeadline().earliestPickup;
           return (
             <section key={order.orderId} className="panel">
               <button onClick={() => setSelectedOrderId(isOpen ? null : order.orderId)} aria-expanded={isOpen} className="w-full p-5 text-left flex items-start gap-3 rounded-3xl">
@@ -142,27 +141,24 @@ export const OrderTrackScreen: React.FC = () => {
                   <span className="block mt-1.5">{order.items.map(i => `${i.qty} × ${i.cakeNameSnapshot}`).join(', ')}</span>
                   <span className="block text-sm text-muted mt-0.5">Collect {pickupDay(order.pickupDate)}</span>
                 </span>
-                <span className="font-bold">₹{order.totalAmount}</span>
+                <span className="font-bold">{formatPrice(order.totalAmount)}</span>
                 <ChevronDown className={`w-5 h-5 mt-0.5 text-muted transition-transform ${isOpen ? 'rotate-180' : ''}`} />
               </button>
 
               {isOpen && (
                 <div className="px-5 pb-5 grid md:grid-cols-2 gap-5 md:gap-10">
                   <div className="space-y-4 border-t border-line pt-4">
+                    <TestPaymentNote show={Boolean(order.payment?.test)} />
                     {isProblem ? (
-                      <div className="notice-error">{order.status === 'CANCELLED'
-                        ? 'This order was cancelled. Contact us if you have a question about it.'
-                        : <><p className="font-semibold">{order.payment?.rejectionReason || 'We could not match your payment.'}</p><p className="mt-1">Send the correct details below. If the money has already left your account, don’t pay again.</p></>}</div>
-                    ) : timeline(order)}
-                    {needsPayment && (
-                      <div className="space-y-2">
-                        <button onClick={() => handlePay(order)} disabled={isOpeningPayment} className="btn-primary w-full">
-                          {isOpeningPayment && <Loader2 className="w-4 h-4 animate-spin" />}
-                          {order.status === 'PAYMENT_PENDING' ? `Pay ₹${order.totalAmount}` : 'Send payment details again'}
-                        </button>
-                        {payError?.orderId === order.orderId && <p role="alert" className="notice-error">{payError.message}</p>}
-                      </div>
-                    )}
+                      order.status === 'CANCELLED'
+                        ? <p className="notice-error">This order was cancelled. {order.payment?.verificationStatus === 'VERIFIED' ? <>You paid for it, so call us on {callUs} about your money.</> : 'Contact us if you have a question about it.'}</p>
+                        : <p className="p-4 rounded-2xl bg-amber-50 text-amber-950"><strong>We couldn’t confirm your payment.</strong> {order.payment?.rejectionReason}<span className="block mt-1">If the money has left your account, don’t pay again. Call us on {callUs}.</span></p>
+                    ) : !isClosed && timeline(order)}
+                    {needsPayment && <>
+                      {isClosed && <p className="p-4 rounded-2xl bg-amber-50 text-amber-950"><strong>Ordering for this day has closed, so you can’t pay for this order any more.</strong> If you already paid, check your payment or call us on {callUs}.</p>}
+                      {!isClosed && order.payment?.upiId && <p className="p-4 rounded-2xl bg-amber-50 text-amber-950"><strong>Already paid by UPI?</strong> Don’t pay again. Call us on {callUs}.</p>}
+                      <button onClick={() => openPayment(order.orderId)} className={`w-full ${isClosed ? 'btn-line' : 'btn-primary'}`}>{isClosed ? 'Check my payment' : `Pay ${formatPrice(order.totalAmount)}`}</button>
+                    </>}
                   </div>
 
                   <div className="space-y-4 border-t border-line pt-4">
@@ -171,15 +167,15 @@ export const OrderTrackScreen: React.FC = () => {
                       {order.items.map((item, idx) => (
                         <li key={idx} className="flex justify-between gap-4">
                           <span>{item.qty} × {item.cakeNameSnapshot}<span className="block text-sm text-muted">{[item.weightKey, item.flavourKey, ...(item.toppingKeys || []), ...(item.addOnKeys || [])].join(', ')}</span></span>
-                          <span>₹{item.lineTotal}</span>
+                          <span>{formatPrice(item.lineTotal)}</span>
                         </li>
                       ))}
-                      <li className="flex justify-between text-muted"><span>Campus delivery</span><span>₹{order.deliveryCharge}</span></li>
-                      <li className="flex justify-between font-bold border-t border-line pt-2.5"><span>Total</span><span>₹{order.totalAmount}</span></li>
+                      <li className="flex justify-between text-muted"><span>{CHARGE_LABEL}</span><span>{formatPrice(order.deliveryCharge)}</span></li>
+                      <li className="flex justify-between font-bold border-t border-line pt-2.5"><span>Total</span><span>{formatPrice(order.totalAmount)}</span></li>
                     </ul>
                     <dl className="text-sm text-muted space-y-1">
-                      {([['Order ID', order.orderId], ['Name', `${order.customer.name} (${order.customer.rollNumber})`], ['Message', order.cakeMessage], ['UPI reference', order.payment?.utr]] as const).map(([term, text]) => text && (
-                        <div key={term} className="flex gap-2"><dt>{term}:</dt><dd className="text-ink font-medium wrap-anywhere">{text}</dd></div>
+                      {([['Order ID', order.orderId], ['Name', `${order.customer.name} (${order.customer.rollNumber})`], ['Message on the cake', order.cakeMessage], ['Payment reference', order.payment?.utr]] as const).map(([term, text]) => text && (
+                        <div key={term} className="flex gap-2"><dt className="shrink-0">{term}:</dt><dd className="text-ink font-medium wrap-anywhere">{text}</dd></div>
                       ))}
                     </dl>
                   </div>
@@ -188,6 +184,7 @@ export const OrderTrackScreen: React.FC = () => {
             </section>
           );
         })}
+        <p className="text-sm text-muted">{missingOrder}</p>
       </div>
     </div>
   );

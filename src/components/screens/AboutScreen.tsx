@@ -31,7 +31,7 @@ export const AboutScreen: React.FC = () => {
               </li>
             ))}
           </ul>
-          {menu.length > 0 && <p>The menu has <strong>{menu.length} items</strong>, and <strong>{eggless}</strong> of them are eggless. We deliver to <strong>{selectedCollege.name} ({selectedCollege.code})</strong>.</p>}
+          {menu.length > 0 && <p>The menu has <strong>{menu.length} {menu.length === 1 ? 'item' : 'items'}</strong>, and <strong>{eggless || 'none'}</strong> of them {eggless === 1 ? 'is' : 'are'} eggless. You collect at <strong>{selectedCollege.pickupPoint}</strong>, <strong>{selectedCollege.name} ({selectedCollege.code})</strong>.</p>}
           <button onClick={() => setCurrentScreen('catalog')} className="btn-primary w-full md:w-auto">See the menu</button>
         </div>
       </div>

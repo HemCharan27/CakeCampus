@@ -1,6 +1,7 @@
 import { DateTime } from 'luxon';
-import { CakeDocument, CreateOrderRequest, OrderItemSnapshot } from './types.js';
+import { CreateOrderRequest, OrderDocument, OrderItemSnapshot, OrderStatus } from './types.js';
 import { getCakeById, getSettingValue } from './models.js';
+import { sanitize } from './validation.js';
 
 export interface PriceCalculationResult {
   items: OrderItemSnapshot[];
@@ -17,6 +18,15 @@ export interface CutoffCheckResult {
 }
 
 const IST_ZONE = 'Asia/Kolkata';
+const MAX_QTY = 20; // per line
+const MAX_DAYS_AHEAD = 30;
+
+/** A problem with the order itself that the customer can fix. Anything else thrown here is a server fault. */
+export class OrderError extends Error {
+  constructor(message: string, readonly code?: 'ITEM_UNAVAILABLE') { super(message); }
+}
+
+const dayOf = (pickupDate: string | Date) => new Date(pickupDate).toISOString().slice(0, 10);
 
 /**
  * Validates pre-order cutoff rule:
@@ -65,20 +75,29 @@ export const checkPickupCutoff = (pickupDateStr: string): CutoffCheckResult => {
   };
 };
 
-/**
- * Why an existing order can't be paid for right now, or null if it can.
- * Unpaid orders close at the normal cutoff. Rejected ones stay open until pickup day,
- * because the customer may already have paid and only need to correct the proof.
- */
-export const paymentClosedReason = (status: string, pickupDate: string | Date): string | null => {
-  const pickupDay = new Date(pickupDate).toISOString().slice(0, 10);
-  if (status === 'PAYMENT_PENDING') {
-    return checkPickupCutoff(pickupDay).isValid ? null : 'The 6:00 PM cutoff for this pickup date has passed, so this order can no longer be paid for. Please place a new order.';
-  }
-  if (status === 'PAYMENT_REJECTED') {
-    return pickupDay >= DateTime.now().setZone(IST_ZONE).toFormat('yyyy-MM-dd') ? null : 'The pickup date for this order has passed. Please contact us about your payment.';
-  }
-  return 'No payment is due for this order.';
+/** New orders only: the pickup day must still be open and not too far away. Returns the problem, or null. */
+export const pickupDateProblem = (day: string): string | null => {
+  const cutoff = checkPickupCutoff(day);
+  if (!cutoff.isValid) return cutoff.reason || 'Orders for this date close at 6:00 PM the previous day.';
+  const last = DateTime.now().setZone(IST_ZONE).plus({ days: MAX_DAYS_AHEAD });
+  return day > last.toFormat('yyyy-MM-dd') ? `Please choose a pickup date within the next ${MAX_DAYS_AHEAD} days.` : null;
+};
+
+/** When payment for this pickup day closes: 6 PM IST the day before */
+export const cutoffTime = (pickupDate: string | Date): number =>
+  DateTime.fromISO(dayOf(pickupDate), { zone: IST_ZONE }).minus({ days: 1 }).set({ hour: 18 }).toMillis();
+
+/** Why an existing order can't be paid now, or null if it can. Orders with UPI details from before are settled by hand. */
+export const paymentClosedReason = ({ status, pickupDate, payment }: OrderDocument): string | null => {
+  const closed: Partial<Record<OrderStatus, string>> = {
+    CANCELLED: payment.verificationStatus === 'VERIFIED'
+      ? 'This order was cancelled, but your payment reached us. Please contact us about your money.'
+      : 'This order was cancelled. If you have already paid, please contact us.',
+    PAYMENT_SUBMITTED: 'We’re checking the payment you sent us. Please don’t pay again. Contact us if you have a question.',
+    PAYMENT_REJECTED: 'We couldn’t confirm your payment. Please don’t pay again. Contact us and we’ll sort it out.'
+  };
+  if (status !== 'PAYMENT_PENDING') return closed[status] || 'No payment is due for this order.';
+  return Date.now() <= cutoffTime(pickupDate) ? null : 'Ordering for this day has closed. If you have already paid, please contact us.';
 };
 
 /**
@@ -89,34 +108,46 @@ export const validateAndCalculateOrder = async (
   reqItems: CreateOrderRequest['items']
 ): Promise<PriceCalculationResult> => {
   if (!Array.isArray(reqItems) || reqItems.length === 0) {
-    throw new Error('Order must contain at least 1 item.');
+    throw new OrderError('Order must contain at least 1 item.');
   }
 
   // Business Rule 6.1: Cart line items limit max 3 distinct items
   if (reqItems.length > 3) {
-    throw new Error('Cart limit exceeded: maximum 3 distinct cake line items allowed per order.');
+    throw new OrderError('The limit is 3 different items per order.');
+  }
+
+  // Name every missing cake at once, so the customer fixes the cart in one go
+  const cakes = await Promise.all(reqItems.map(item => getCakeById(String(item?.cakeId || ''))));
+  const gone = reqItems.flatMap((item, i) => !cakes[i] || cakes[i].isAvailable === false
+    ? [cakes[i]?.name || sanitize(item?.cakeName).slice(0, 100) || 'An item in your cart'] : []);
+  if (gone.length) {
+    throw new OrderError(`${[...new Set(gone)].join(' and ')} ${gone.length > 1 ? 'are' : 'is'} no longer available. Please remove ${gone.length > 1 ? 'them' : 'it'} from your cart.`, 'ITEM_UNAVAILABLE');
   }
 
   const calculatedItems: OrderItemSnapshot[] = [];
   let calculatedItemsTotal = 0;
 
-  for (const item of reqItems) {
-    if (!item.cakeId) throw new Error('Item missing cakeId.');
-    if (!item.qty || item.qty < 1 || !Number.isInteger(item.qty)) {
-      throw new Error(`Invalid quantity ${item.qty} for cake item.`);
-    }
-
-    const cake: CakeDocument | null = await getCakeById(item.cakeId);
-    if (!cake || cake.isAvailable === false) {
-      throw new Error(`Cake with ID "${item.cakeId}" was not found or is unavailable.`);
+  for (const [i, item] of reqItems.entries()) {
+    const cake = cakes[i]!;
+    if (!Number.isInteger(item.qty) || item.qty < 1 || item.qty > MAX_QTY) {
+      throw new OrderError(`Please choose between 1 and ${MAX_QTY} of ${cake.name}.`);
     }
 
     // A missing option is an error, not a fallback: silently swapping it would bake (and charge for) the wrong cake.
     const findOption = <T extends { key: string }>(options: T[] | undefined, key: string | undefined): T => {
       const wanted = String(key || '').trim().toLowerCase();
       const found = options?.find(o => o.key.trim().toLowerCase() === wanted);
-      if (!found) throw new Error(`"${key || 'Option'}" is no longer available for ${cake.name}. Please remove it from your cart and add it again.`);
+      if (!found) throw new OrderError(`"${key || 'Option'}" is no longer available for ${cake.name}. Please remove it from your cart and add it again.`, 'ITEM_UNAVAILABLE');
       return found;
+    };
+
+    // Each option once: a repeat would be charged again, and a huge list would fill the database
+    const findOptions = <T extends { key: string }>(options: T[] | undefined, keys: unknown): T[] => {
+      const list = keys || [];
+      if (!Array.isArray(list) || new Set(list.map(key => String(key).trim().toLowerCase())).size !== list.length) {
+        throw new OrderError(`Please choose the toppings and add-ons for ${cake.name} again.`);
+      }
+      return list.map(key => findOption(options, key));
     };
 
     // 1. Validate Weight
@@ -130,12 +161,12 @@ export const validateAndCalculateOrder = async (
     const flavourExtraSnapshot = flavourObj.extra || 0;
 
     // 3. Validate Toppings
-    const toppings = (item.toppingKeys || []).map(key => findOption(cake.toppings, key));
+    const toppings = findOptions(cake.toppings, item.toppingKeys);
     const validToppingKeys = toppings.map(t => t.key);
     const toppingsExtraSnapshot = toppings.reduce((sum, t) => sum + (t.extra || 0), 0);
 
     // 4. Validate Add-ons
-    const addOns = (item.addOnKeys || []).map(key => findOption(cake.addOns, key));
+    const addOns = findOptions(cake.addOns, item.addOnKeys);
     const validAddOnKeys = addOns.map(a => a.key);
     const addOnsExtraSnapshot = addOns.reduce((sum, a) => sum + (a.extra || 0), 0);
 

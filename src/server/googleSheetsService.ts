@@ -1,3 +1,4 @@
+import { DateTime } from 'luxon';
 import { OrderDocument } from './types.js';
 
 const WEBHOOK_URL = process.env.GOOGLE_SHEETS_WEBHOOK_URL;
@@ -14,8 +15,12 @@ const formatItemsSummary = (items: OrderDocument['items']): string => {
   }).join('\n');
 };
 
+// A cell starting with one of these would run as a formula; the leading ' makes the sheet show plain text
+const cell = (text: string) => /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+
 /**
  * Sends order data to a Google Apps Script Web App to append to a Google Sheet.
+ * Call it once per order, because the sheet adds a new row every time.
  * This function will silently exit if GOOGLE_SHEETS_WEBHOOK_URL is not set in .env
  */
 export const appendToGoogleSheet = async (order: OrderDocument): Promise<void> => {
@@ -28,11 +33,11 @@ export const appendToGoogleSheet = async (order: OrderDocument): Promise<void> =
 
     const payload = {
       orderId: order.orderId,
-      date: new Date(order.createdAt).toISOString(),
+      date: DateTime.fromJSDate(new Date(order.createdAt), { zone: 'Asia/Kolkata' }).toFormat('yyyy-MM-dd HH:mm'), // India time
       status: order.status,
-      customerName: order.customer.name,
+      customerName: cell(order.customer.name),
       phone: order.customer.phone,
-      college: order.customer.college || 'N/A',
+      college: cell(order.customer.college || 'N/A'),
       items: formatItemsSummary(order.items),
       amount: order.totalAmount,
       pickupDate: pickupDateStr,
@@ -40,15 +45,15 @@ export const appendToGoogleSheet = async (order: OrderDocument): Promise<void> =
     };
 
     // Time-limited so a slow sheet can't hold up the customer's checkout for long
-    await fetch(WEBHOOK_URL, {
+    const res = await fetch(WEBHOOK_URL, {
       method: 'POST',
       signal: AbortSignal.timeout(8000),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
-    }).catch(e => console.error('Google Sheets sync network error:', e.message));
-
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     console.log(`✅ Pushed order ${order.orderId} to Google Sheets webhook`);
   } catch (error: any) {
-    console.error(`⚠️ Failed to format payload for Google Sheets:`, error?.message);
+    console.error(`⚠️ Could not add order ${order.orderId} to Google Sheets:`, error?.message);
   }
 };

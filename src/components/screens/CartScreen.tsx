@@ -1,14 +1,25 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { MapPin, Plus, Trash2 } from 'lucide-react';
 import { PageHead } from '../common/PageHead';
 import { Stepper } from '../common/Stepper';
-import { orderDeadline } from '../../config';
+import { keepFocus } from '../common/AddToCart';
+import { OrderingPaused, TestPaymentNote } from '../common/PaymentNotes';
+import { CHARGE_LABEL, formatPrice, MAX_QTY, orderDeadline } from '../../config';
+import { CartItem } from '../../types';
+
+/** What changed about a cart line since it was added, if anything */
+export const LineChange: React.FC<{ item: CartItem }> = ({ item }) =>
+  item.unavailable ? <p className="text-sm font-semibold text-red-900">{item.unavailable}. Remove it to continue.</p>
+    : item.previousPrice !== undefined ? <p className="text-sm font-semibold text-amber-950">Price changed from {formatPrice(item.previousPrice)} to {formatPrice(item.unitPrice)}</p>
+      : null;
 
 export const CartScreen: React.FC = () => {
-  const { cart, updateCartQty, removeFromCart, clearCart, itemsTotal, deliveryCharge, grandTotal, setCurrentScreen, selectedCollege } = useApp();
+  const { cart, updateCartQty, removeFromCart, clearCart, itemsTotal, deliveryCharge, grandTotal, setCurrentScreen, selectedCollege, fetchCakes, payments, fetchConfig } = useApp();
+  useEffect(() => { fetchCakes(); fetchConfig(); }, []); // so prices and availability are today’s
+  const isBlocked = cart.some(item => item.unavailable);
   const head = <PageHead title="Your cart" onBack={() => setCurrentScreen('catalog')} backLabel="Back to the menu">
-    {cart.length > 0 && <button onClick={clearCart} className="min-h-11 px-2 -mr-2 font-semibold text-muted hover:text-ink">Clear cart</button>}
+    {cart.length > 0 && <button onClick={() => { clearCart(); keepFocus(null); }} className="min-h-11 px-2 -mr-2 font-semibold text-muted hover:text-ink">Clear cart</button>}
   </PageHead>;
 
   if (cart.length === 0) {
@@ -27,20 +38,22 @@ export const CartScreen: React.FC = () => {
   return (
     <div className="min-h-dvh md:min-h-0">
       {head}
-      <div className="max-w-7xl mx-auto px-5 sm:px-8 pt-2 pb-32 md:py-10 grid md:grid-cols-[1fr_20rem] lg:grid-cols-[1fr_24rem] gap-5 md:gap-14 items-start">
+      <div className="max-w-7xl mx-auto px-5 sm:px-8 pt-2 pb-32 md:py-10 grid grid-cols-1 md:grid-cols-[1fr_20rem] lg:grid-cols-[1fr_24rem] gap-5 md:gap-14 items-start">
         <section>
           <ul className="divide-y divide-line">
             {cart.map(item => (
-              <li key={item.id} className="py-5 first:pt-0 flex gap-4">
-                <img src={item.image} alt="" className="w-24 h-24 md:w-36 md:h-36 rounded-3xl object-cover bg-blush shrink-0" />
-                <div className="flex-1 min-w-0">
+              <li key={item.id} onClick={e => keepFocus(e.currentTarget)} className="py-5 first:pt-0 flex flex-wrap gap-4">
+                <img src={item.image} alt="" className={`w-24 h-24 md:w-36 md:h-36 rounded-3xl object-cover bg-blush shrink-0 ${item.unavailable ? 'grayscale opacity-60' : ''}`} />
+                <div className="flex-1 min-w-40">
                   <h2 className="font-serif text-xl md:text-2xl leading-tight">{item.cakeName}</h2>
                   <p className="text-sm text-muted">{[item.weightKey, item.flavourKey, ...(item.toppingKeys || []), ...(item.addOnKeys || [])].join(', ')}</p>
-                  <p className="font-bold text-lg mt-1">₹{item.lineTotal}</p>
-                  <div className="mt-2 flex items-center justify-between">
-                    <Stepper qty={item.qty} label={item.cakeName} onChange={q => updateCartQty(item.id, q)} />
-                    <button aria-label={`Remove ${item.cakeName}`} onClick={() => removeFromCart(item.id)} className="icon-btn text-muted hover:text-berry"><Trash2 className="w-5 h-5" /></button>
+                  {!item.unavailable && <p className="font-bold text-lg mt-1">{formatPrice(item.lineTotal)}</p>}
+                  <LineChange item={item} />
+                  <div className="mt-2 flex flex-wrap items-center justify-between">
+                    {!item.unavailable && <Stepper qty={item.qty} label={item.cakeName} onChange={q => updateCartQty(item.id, q)} />}
+                    <button aria-label={`Remove ${item.cakeName}`} onClick={() => removeFromCart(item.id)} className="icon-btn ml-auto text-muted hover:text-berry"><Trash2 className="w-5 h-5" /></button>
                   </div>
+                  {item.qty === MAX_QTY && !item.unavailable && <p className="text-sm text-muted mt-1">{MAX_QTY} is the most you can order of one item.</p>}
                 </div>
               </li>
             ))}
@@ -65,13 +78,15 @@ export const CartScreen: React.FC = () => {
           <section>
             <h2 className="sr-only">Bill</h2>
             <dl className="space-y-2">
-              <div className="flex justify-between"><dt className="text-muted">Items</dt><dd>₹{itemsTotal}</dd></div>
-              <div className="flex justify-between"><dt className="text-muted">Campus delivery</dt><dd>₹{deliveryCharge}</dd></div>
-              <div className="flex justify-between border-t border-berry/15 pt-3 font-bold text-xl"><dt>Total</dt><dd>₹{grandTotal}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted">Items</dt><dd>{formatPrice(itemsTotal)}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted">{CHARGE_LABEL}</dt><dd>{formatPrice(deliveryCharge)}</dd></div>
+              <div className="flex justify-between border-t border-berry/15 pt-3 font-bold text-xl"><dt>Total</dt><dd>{formatPrice(grandTotal)}</dd></div>
             </dl>
           </section>
 
-          <div className="action-bar"><button onClick={() => setCurrentScreen('checkout')} className="btn-primary w-full min-h-14! justify-between!"><span>₹{grandTotal}</span><span>Checkout</span></button></div>
+          {isBlocked && <p role="status" className="text-sm text-muted">Remove what is no longer available to check out.</p>}
+          <TestPaymentNote />
+          {payments === 'off' ? <OrderingPaused /> : <div className="action-bar"><button onClick={() => setCurrentScreen('checkout')} disabled={isBlocked} className="btn-primary w-full min-h-14! px-[24px]! flex-wrap justify-between!"><span>{formatPrice(grandTotal)}</span><span>Checkout</span></button></div>}
         </div>
       </div>
     </div>

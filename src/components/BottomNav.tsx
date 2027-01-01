@@ -14,7 +14,7 @@ export const BottomNav: React.FC = () => {
   const count = cart.reduce((n, l) => n + l.qty, 0);
 
   return (
-    <nav aria-label="Main" className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-line grid grid-cols-4 pb-[env(safe-area-inset-bottom)]">
+    <nav aria-label="Main" className="md:hidden fixed short:static bottom-0 inset-x-0 z-40 bg-white border-t border-line grid grid-cols-4 pb-[env(safe-area-inset-bottom)]">
       {ITEMS.map(([key, Icon, label]) => {
         const active = currentScreen === key;
         return (
