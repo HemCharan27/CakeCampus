@@ -50,19 +50,19 @@ export const SuccessScreen: React.FC = () => {
           : 'We’re checking your payment and will confirm your order soon.'}</p>
       </div>
       <TestPaymentNote show={Boolean(lastCreatedOrder.payment?.test)} />
-      {lastCreatedOrder.payment?.late && <p className="p-4 rounded-2xl bg-amber-50 text-amber-950"><strong>Your payment reached us after the 6 PM cutoff.</strong> Call us on <a href={`tel:${SUPPORT.phone.replace(/\s/g, '')}`} className="font-semibold underline underline-offset-4">{SUPPORT.phone}</a> to check your pickup day.</p>}
+      {lastCreatedOrder.payment?.late && <p className="p-4 rounded-2xl bg-warn text-warn-ink"><strong>Your payment reached us after the 6 PM cutoff.</strong> Call us on <a href={`tel:${SUPPORT.phone.replace(/\s/g, '')}`} className="font-semibold underline underline-offset-4">{SUPPORT.phone}</a> to check your pickup day.</p>}
 
       <section className="panel tilt p-6 space-y-4">
         <div className="flex items-center justify-between gap-3">
-          <p><span className="block text-sm text-cocoa">Order ID</span><span className="font-serif text-3xl">{lastCreatedOrder.orderId}</span></p>
+          <p><span className="block text-sm text-muted">Order ID</span><span className="font-serif text-3xl">{lastCreatedOrder.orderId}</span></p>
           <button onClick={copyOrderId} className="min-h-11 px-4 rounded-full glass font-semibold inline-flex items-center gap-2">
             {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}{copied ? 'Copied' : 'Copy'}
           </button>
         </div>
-        <p className="flex gap-3"><CalendarDays className="w-5 h-5 shrink-0 mt-0.5" /><span>{pickupDate}<span className="block text-sm text-cocoa">{SUPPORT.pickupHours}</span></span></p>
-        <p className="flex gap-3"><MapPin className="w-5 h-5 shrink-0 mt-0.5" /><span>{lastCreatedOrder.pickupPoint || 'CakeCampus Point'}<span className="block text-sm text-cocoa">{lastCreatedOrder.college}</span></span></p>
-        {lastCreatedOrder.cakeMessage && <p className="flex gap-3"><MessageSquareText className="w-5 h-5 shrink-0 mt-0.5" /><span className="min-w-0 wrap-anywhere">{lastCreatedOrder.cakeMessage}<span className="block text-sm text-cocoa">Your message on the cake</span></span></p>}
-        <p className="border-t border-line pt-3 text-sm text-cocoa">Bring your order ID or roll number ({lastCreatedOrder.customer.rollNumber}) to the counter.</p>
+        <p className="flex gap-3"><CalendarDays className="w-5 h-5 shrink-0 mt-0.5" /><span>{pickupDate}<span className="block text-sm text-muted">{SUPPORT.pickupHours}</span></span></p>
+        <p className="flex gap-3"><MapPin className="w-5 h-5 shrink-0 mt-0.5" /><span>{lastCreatedOrder.pickupPoint || 'CakeCampus Point'}<span className="block text-sm text-muted">{lastCreatedOrder.college}</span></span></p>
+        {lastCreatedOrder.cakeMessage && <p className="flex gap-3"><MessageSquareText className="w-5 h-5 shrink-0 mt-0.5" /><span className="min-w-0 wrap-anywhere">{lastCreatedOrder.cakeMessage}<span className="block text-sm text-muted">Your message on the cake</span></span></p>}
+        <p className="border-t border-line pt-3 text-sm text-muted">Bring your order ID or roll number ({lastCreatedOrder.customer.rollNumber}) to the counter.</p>
       </section>
 
       <section className="panel p-6">

@@ -43,7 +43,7 @@ export const CakesCatalogScreen: React.FC = () => {
         <label className="relative block mt-4 md:mt-0 md:w-96">
           <span className="sr-only">Search the menu</span>
           <Search className="w-5 h-5 text-muted absolute left-5 top-1/2 -translate-y-1/2" />
-          <input type="search" placeholder="Search the menu" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="field pl-13! rounded-full!" />
+          <input type="search" placeholder="Search the menu" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="field pl-13!" />
         </label>
       </div>
 
@@ -54,7 +54,7 @@ export const CakesCatalogScreen: React.FC = () => {
           <div role="group" aria-label="Category" className="flex gap-6 overflow-x-auto no-scrollbar -mx-5 px-5 md:mx-0 md:px-0">
             {categories.map(name => {
               const active = selectedCategory.toLowerCase() === name.toLowerCase();
-              return <button key={name} onClick={() => setSelectedCategory(name)} aria-pressed={active} className={`min-h-11 min-w-11 shrink-0 text-left whitespace-nowrap ${active ? 'font-bold text-berry underline underline-offset-8 decoration-2' : 'text-muted hover:text-ink'}`}>{name}</button>;
+              return <button key={name} onClick={() => setSelectedCategory(name)} aria-pressed={active} className={`min-h-11 min-w-11 shrink-0 text-left whitespace-nowrap ${active ? 'font-bold text-gold underline underline-offset-8 decoration-2' : 'text-muted hover:text-ink'}`}>{name}</button>;
             })}
           </div>
         )}

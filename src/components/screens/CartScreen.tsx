@@ -10,8 +10,8 @@ import { CartItem } from '../../types';
 
 /** What changed about a cart line since it was added, if anything */
 export const LineChange: React.FC<{ item: CartItem }> = ({ item }) =>
-  item.unavailable ? <p className="text-sm font-semibold text-red-900">{item.unavailable}. Remove it to continue.</p>
-    : item.previousPrice !== undefined ? <p className="text-sm font-semibold text-amber-950">Price changed from {formatPrice(item.previousPrice)} to {formatPrice(item.unitPrice)}</p>
+  item.unavailable ? <p className="text-sm font-semibold text-bad-ink">{item.unavailable}. Remove it to continue.</p>
+    : item.previousPrice !== undefined ? <p className="text-sm font-semibold text-warn-ink">Price changed from {formatPrice(item.previousPrice)} to {formatPrice(item.unitPrice)}</p>
       : null;
 
 export const CartScreen: React.FC = () => {
@@ -23,7 +23,7 @@ export const CartScreen: React.FC = () => {
   const remove = (item: CartItem) => { setUndo({ text: `${item.cakeName} removed`, cart }); removeFromCart(item.id); };
   const undoBar = <div role="status">{undo && (
     <p className="mb-5 pl-5 pr-2 py-1 min-h-14 rounded-2xl glass flex items-center justify-between gap-3 text-left">
-      {undo.text}<button onClick={() => { restoreCart(undo.cart); setUndo(null); }} className="min-h-11 px-3 font-bold text-berry">Undo</button>
+      {undo.text}<button onClick={() => { restoreCart(undo.cart); setUndo(null); }} className="min-h-11 px-3 font-bold text-gold">Undo</button>
     </p>
   )}</div>;
   const head = <PageHead title="Your cart" onBack={() => setCurrentScreen('catalog')} backLabel="Back to the menu">
@@ -53,7 +53,7 @@ export const CartScreen: React.FC = () => {
           <ul className="space-y-4">
             {cart.map(item => (
               <li key={item.id} onClick={e => keepFocus(e.currentTarget)} className="panel tilt p-3.5 md:p-5 flex flex-wrap gap-4">
-                <img src={item.image} alt="" className={`w-24 h-24 md:w-36 md:h-36 rounded-[1.25rem] object-cover bg-blush shrink-0 ${item.unavailable ? 'grayscale opacity-60' : ''}`} />
+                <img src={item.image} alt="" className={`w-24 h-24 md:w-36 md:h-36 rounded-xl object-cover bg-blush shrink-0 ${item.unavailable ? 'grayscale opacity-60' : ''}`} />
                 <div className="flex-1 min-w-40">
                   <h2 className="font-serif text-xl md:text-2xl leading-tight">{item.cakeName}</h2>
                   <p className="text-sm text-muted">{[item.weightKey, item.flavourKey, ...(item.toppingKeys || []), ...(item.addOnKeys || [])].join(', ')}</p>
@@ -61,7 +61,7 @@ export const CartScreen: React.FC = () => {
                   <LineChange item={item} />
                   <div className="mt-2 flex flex-wrap items-center justify-between">
                     {!item.unavailable && <Stepper qty={item.qty} label={item.cakeName} onChange={q => { if (q < 1) return remove(item); setUndo(null); updateCartQty(item.id, q); }} />}
-                    <button aria-label={`Remove ${item.cakeName}`} onClick={() => remove(item)} className="icon-btn ml-auto text-muted hover:text-berry"><Trash2 className="w-5 h-5" /></button>
+                    <button aria-label={`Remove ${item.cakeName}`} onClick={() => remove(item)} className="icon-btn ml-auto text-muted hover:text-gold"><Trash2 className="w-5 h-5" /></button>
                   </div>
                   {item.qty === MAX_QTY && !item.unavailable && <p className="text-sm text-muted mt-1">{MAX_QTY} is the most you can order of one item.</p>}
                 </div>
@@ -70,7 +70,7 @@ export const CartScreen: React.FC = () => {
           </ul>
           <div className="panel mt-4 px-5 py-2 flex items-center justify-between gap-3">
             {cart.length < 3
-              ? <button onClick={() => setCurrentScreen('catalog')} className="min-h-11 inline-flex items-center gap-1.5 font-semibold text-berry"><Plus className="w-5 h-5" />Add another item</button>
+              ? <button onClick={() => setCurrentScreen('catalog')} className="min-h-11 inline-flex items-center gap-1.5 font-semibold text-gold"><Plus className="w-5 h-5" />Add another item</button>
               : <span className="min-h-11 inline-flex items-center font-semibold">Your cart is full</span>}
             <span className="text-sm text-muted">{cart.length} of 3 items</span>
           </div>
@@ -78,7 +78,7 @@ export const CartScreen: React.FC = () => {
 
         <div className="panel p-5 md:p-7 space-y-5 md:sticky md:top-28">
           <section className="flex gap-3 border-b border-line pb-5">
-            <MapPin className="w-5 h-5 text-berry shrink-0 mt-0.5" />
+            <MapPin className="w-5 h-5 text-gold shrink-0 mt-0.5" />
             <div className="flex-1 min-w-0">
               <h2 className="font-semibold">Collect at {selectedCollege.pickupPoint}</h2>
               <p className="text-sm text-muted">{selectedCollege.code}. {orderDeadline().text}.</p>

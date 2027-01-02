@@ -8,10 +8,10 @@ export const MenuStatus: React.FC = () => {
     <div role="status" className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-9">
       <span className="sr-only">Loading the menu…</span>
       {[1, 2, 3].map(i => (
-        <div key={i} className="panel p-3 pb-6 animate-pulse">
-          <div className="aspect-5/4 rounded-[1.25rem] bg-cream" />
-          <div className="h-6 w-2/3 rounded-full bg-cream mt-4" />
-          <div className="h-5 w-1/4 rounded-full bg-cream mt-3" />
+        <div key={i} className="panel overflow-hidden pb-6 animate-pulse">
+          <div className="aspect-5/4 bg-cream" />
+          <div className="h-6 w-2/3 rounded-full bg-cream mt-4 mx-4" />
+          <div className="h-5 w-1/4 rounded-full bg-cream mt-3 mx-4" />
         </div>
       ))}
     </div>

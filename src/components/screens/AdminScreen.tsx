@@ -61,13 +61,13 @@ const processImageFile = (file: File): Promise<string> => {
 
 
 const ALL_STATUSES: { key: CanonicalOrderStatus; label: string; badgeClass: string }[] = [
-  { key: 'PAYMENT_PENDING', label: 'Waiting for payment', badgeClass: 'bg-amber-50 text-amber-900 border-amber-300' },
-  { key: 'PAYMENT_SUBMITTED', label: 'Payment to check', badgeClass: 'bg-berry text-white border-berry' },
-  { key: 'PAID_VERIFIED', label: 'Paid', badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
-  { key: 'PAYMENT_REJECTED', label: 'Payment rejected', badgeClass: 'bg-red-50 text-red-800 border-red-200' },
+  { key: 'PAYMENT_PENDING', label: 'Waiting for payment', badgeClass: 'bg-warn text-warn-ink border-warn-ink/30' },
+  { key: 'PAYMENT_SUBMITTED', label: 'Payment to check', badgeClass: 'bg-berry text-white border-gold' },
+  { key: 'PAID_VERIFIED', label: 'Paid', badgeClass: 'bg-good text-good-ink border-good-ink/30' },
+  { key: 'PAYMENT_REJECTED', label: 'Payment rejected', badgeClass: 'bg-bad text-bad-ink border-bad-ink/30' },
   { key: 'PREPARING', label: 'Preparing', badgeClass: 'bg-blue-50 text-blue-800 border-blue-200' },
   { key: 'READY_FOR_PICKUP', label: 'Ready for pickup', badgeClass: 'bg-purple-50 text-purple-800 border-purple-200' },
-  { key: 'COMPLETED', label: 'Completed', badgeClass: 'bg-blush text-ink border-ink/30' },
+  { key: 'COMPLETED', label: 'Completed', badgeClass: 'bg-cream text-ink border-ink/30' },
   { key: 'CANCELLED', label: 'Cancelled', badgeClass: 'bg-blush text-muted border-ink/30' },
 ];
 
@@ -80,7 +80,7 @@ type ShopSettings = Record<'deliveryCharge' | 'pickupPoint', string>;
 type RazorpayState = { mode: 'off' | 'test' | 'live'; webhook: boolean; keysRefused: boolean };
 
 const ORDERS_PAGE = 100;
-const amber = 'p-4 rounded-2xl bg-amber-50 text-amber-950';
+const amber = 'p-4 rounded-2xl bg-warn text-warn-ink';
 
 interface Question {
   title: string;
@@ -647,12 +647,12 @@ export const AdminScreen: React.FC = () => {
                 required min={0} max={100000} className="field w-24! px-3!"
               />
               {canRemove
-                ? <button type="button" onClick={() => setRows(rows.filter((_, i) => i !== idx))} aria-label={`Remove ${row.key || 'this row'}`} className="icon-btn text-muted hover:text-berry"><Trash2 className="w-5 h-5" /></button>
+                ? <button type="button" onClick={() => setRows(rows.filter((_, i) => i !== idx))} aria-label={`Remove ${row.key || 'this row'}`} className="icon-btn text-muted hover:text-gold"><Trash2 className="w-5 h-5" /></button>
                 : <span className="w-11 shrink-0" />}
             </div>
           ))}
         </div>
-        <button type="button" onClick={() => setRows([...rows, { key: '', [amountKey]: 0 }])} className="min-h-11 mt-1 inline-flex items-center gap-1.5 font-semibold text-berry"><Plus className="w-5 h-5" />{addLabel}</button>
+        <button type="button" onClick={() => setRows([...rows, { key: '', [amountKey]: 0 }])} className="min-h-11 mt-1 inline-flex items-center gap-1.5 font-semibold text-gold"><Plus className="w-5 h-5" />{addLabel}</button>
       </fieldset>
     );
   };
@@ -685,19 +685,19 @@ export const AdminScreen: React.FC = () => {
     const busy = busyOrders[order.orderId];
     const error = orderErrors[order.orderId];
     return (
-      <li key={order.orderId} className={`panel p-4 flex flex-col gap-3 ${order.status === 'PAYMENT_SUBMITTED' ? 'border-berry!' : ''}`}>
+      <li key={order.orderId} className={`panel p-4 flex flex-col gap-3 ${order.status === 'PAYMENT_SUBMITTED' ? 'border-gold!' : ''}`}>
         <div className="flex flex-wrap items-center gap-1">
           <label className="w-11 h-11 -ml-3 flex items-center justify-center">
             <input type="checkbox" aria-label={`Select order ${order.orderId}`} checked={selectedOrderIds.includes(order.orderId)} disabled={isDeletingOrders}
-              onChange={(e) => setSelectedOrderIds(prev => e.target.checked ? [...prev, order.orderId] : prev.filter(id => id !== order.orderId))} className="w-5 h-5 accent-berry" />
+              onChange={(e) => setSelectedOrderIds(prev => e.target.checked ? [...prev, order.orderId] : prev.filter(id => id !== order.orderId))} className="w-5 h-5 accent-gold" />
           </label>
           <h3 className="flex-1 font-bold whitespace-nowrap">{order.orderId}</h3>
-          {order.payment?.test && <span className="px-2 py-1 rounded-lg border text-sm font-semibold whitespace-nowrap bg-amber-50 text-amber-900 border-amber-300">Test</span>}
+          {order.payment?.test && <span className="px-2 py-1 rounded-lg border text-sm font-semibold whitespace-nowrap bg-warn text-warn-ink border-warn-ink/30">Test</span>}
           <span className={`px-2 whitespace-nowrap py-1 rounded-lg border text-sm font-semibold ${status.badgeClass}`}>{status.label}</span>
         </div>
 
         <div className="grid grid-cols-2 gap-3 text-sm">
-          <p><span className="block font-semibold text-base">{order.customer.name}</span><span className="block text-muted">{order.customer.rollNumber}</span><a href={`tel:${order.customer.phone}`} className="inline-flex items-center min-h-11 text-berry font-semibold">{order.customer.phone}</a></p>
+          <p><span className="block font-semibold text-base">{order.customer.name}</span><span className="block text-muted">{order.customer.rollNumber}</span><a href={`tel:${order.customer.phone}`} className="inline-flex items-center min-h-11 text-gold font-semibold">{order.customer.phone}</a></p>
           <p><span className="block font-semibold text-base">{pickupDay(order.pickupDate)}</span><span className="block text-muted">{order.pickupPoint || 'CakeCampus Point'}{order.college && `, ${order.college}`}</span></p>
         </div>
 
@@ -712,8 +712,8 @@ export const AdminScreen: React.FC = () => {
           <p className="flex-1 min-w-0"><span className="block text-xl font-bold">{formatPrice(order.totalAmount)}</span>
             <span className="block text-sm text-muted wrap-anywhere">{order.payment?.utr ? <>Payment reference <strong className="text-ink">{order.payment.utr}</strong></> : 'Not paid yet'}</span></p>
         </div>
-        {order.payment?.late && !['COMPLETED', 'CANCELLED'].includes(order.status) && <p className="p-4 rounded-2xl bg-amber-50 text-amber-950"><strong>Payment came after the 6 PM cutoff.</strong> Check that you can still make it in time.</p>}
-        {order.status === 'CANCELLED' && paymentVerified && <p className="p-4 rounded-2xl bg-amber-50 text-amber-950"><strong>This customer paid {formatPrice(order.totalAmount)}.</strong> {refundHow(order)}</p>}
+        {order.payment?.late && !['COMPLETED', 'CANCELLED'].includes(order.status) && <p className="p-4 rounded-2xl bg-warn text-warn-ink"><strong>Payment came after the 6 PM cutoff.</strong> Check that you can still make it in time.</p>}
+        {order.status === 'CANCELLED' && paymentVerified && <p className="p-4 rounded-2xl bg-warn text-warn-ink"><strong>This customer paid {formatPrice(order.totalAmount)}.</strong> {refundHow(order)}</p>}
 
         {error && <p role="alert" className="notice-error">{error}</p>}
         {order.status === 'PAYMENT_SUBMITTED' && (
@@ -761,12 +761,12 @@ export const AdminScreen: React.FC = () => {
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
       {/* Phones: a bar at the top and tabs at the bottom. Computers: everything in the sidebar. */}
-      <header className="sticky top-0 lg:top-4 z-30 m-2.5 mb-0 lg:m-4 lg:mr-0 rounded-[1.75rem] glass max-lg:backdrop-filter-none! max-lg:bg-white/90! lg:h-[calc(100dvh-2rem)] flex lg:flex-col items-center lg:items-stretch px-4 lg:p-4 h-14 lg:gap-6">
+      <header className="sticky top-0 lg:top-4 z-30 m-2.5 mb-0 lg:m-4 lg:mr-0 rounded-2xl glass max-lg:backdrop-filter-none! max-lg:bg-bark! lg:h-[calc(100dvh-2rem)] flex lg:flex-col items-center lg:items-stretch px-4 lg:p-4 h-14 lg:gap-6">
         <p className="flex-1 lg:flex-none lg:px-3 lg:pt-2"><BrandLogo /> <span className="lg:block lg:text-sm lg:mt-1 text-muted">admin</span></p>
-        <nav aria-label="Admin" className="fixed lg:static max-lg:glass-bar bottom-[calc(0.625rem+env(safe-area-inset-bottom))] inset-x-2.5 rounded-[2rem] grid grid-cols-3 lg:grid-cols-1 lg:gap-1">
+        <nav aria-label="Admin" className="fixed lg:static max-lg:glass-bar bottom-[calc(0.625rem+env(safe-area-inset-bottom))] inset-x-2.5 rounded-2xl grid grid-cols-3 lg:grid-cols-1 lg:gap-1">
           {tabs.map(({ key, label, icon: Icon }) => (
             <button key={key} onClick={() => { setActiveTab(key); window.scrollTo(0, 0); }} aria-current={activeTab === key ? 'page' : undefined}
-              className={`h-16 lg:h-12 lg:px-3 flex flex-col lg:flex-row items-center justify-center lg:justify-start gap-1 lg:gap-3 text-xs lg:text-base font-semibold lg:rounded-full lg:px-4! focus-visible:-outline-offset-2! ${activeTab === key ? 'text-berry lg:bg-cream' : 'text-muted hover:text-ink'}`}>
+              className={`h-16 lg:h-12 lg:px-3 flex flex-col lg:flex-row items-center justify-center lg:justify-start gap-1 lg:gap-3 text-xs lg:text-base font-semibold lg:rounded-full lg:px-4! focus-visible:-outline-offset-2! ${activeTab === key ? 'text-gold lg:bg-cream' : 'text-muted hover:text-ink'}`}>
               <Icon className="w-5 h-5" />
               <span className="flex items-center gap-1.5">{label}{key === 'orders' && waitingPayments > 0 && <span className="bg-berry text-white text-xs font-bold min-w-5 h-5 px-1 rounded-full flex items-center justify-center">{waitingPayments}<span className="sr-only"> payments to check</span></span>}</span>
             </button>
@@ -778,7 +778,7 @@ export const AdminScreen: React.FC = () => {
         </div>
         <details className="lg:hidden relative" onClick={e => { if ((e.target as HTMLElement).closest('[data-close]')) e.currentTarget.open = false; }}>
           <summary aria-label="More" className="w-11 h-11 -mr-3 flex items-center justify-center list-none [&::-webkit-details-marker]:hidden"><MoreVertical className="w-5 h-5" /></summary>
-          <div className="absolute right-0 top-full w-60 rounded-3xl bg-white/95 border border-line p-2 shadow-xl text-ink">
+          <div className="absolute right-0 top-full w-60 rounded-3xl bg-bark border border-line p-2 shadow-xl text-ink">
             <p className="px-3 py-2 text-sm text-muted truncate">{adminUser.email}</p>
             {actions.map(({ label, icon: Icon, onClick }) => <button key={label} data-close onClick={onClick} className="w-full h-11 px-3 rounded-xl flex items-center gap-3 hover:bg-blush"><Icon className="w-5 h-5 text-muted" />{label}</button>)}
           </div>
@@ -787,7 +787,7 @@ export const AdminScreen: React.FC = () => {
 
       <main className="w-full max-w-6xl p-4 sm:p-8 pb-28 lg:pb-10 space-y-4">
         <div className="flex items-center gap-2 min-h-12">
-          <h1 className="title-glass mr-auto text-3xl md:text-4xl">{tabs.find(t => t.key === activeTab)!.label}</h1>
+          <h1 className="font-serif mr-auto text-3xl md:text-4xl">{tabs.find(t => t.key === activeTab)!.label}</h1>
           <button onClick={() => { fetchOrders(); fetchCakes(true); fetchSettings(); }} disabled={isLoadingOrders} aria-label="Refresh" title="Refresh" className="icon-btn glass border border-ink/25"><RefreshCw className={`w-5 h-5 ${isLoadingOrders ? 'animate-spin' : ''}`} /></button>
           {activeTab === 'cakes' && <button onClick={() => handleOpenEdit(blankItem(catalogFilter === 'biscuit' ? 'biscuit' : 'cake'))} className="btn-primary px-4!"><Plus className="w-5 h-5" />Add new item</button>}
         </div>
@@ -824,7 +824,7 @@ export const AdminScreen: React.FC = () => {
 
             <div className="panel px-4 flex items-center justify-between gap-3 min-h-11">
               <label className="flex items-center gap-2.5 min-h-11 px-1">
-                <input type="checkbox" className="w-5 h-5 accent-berry" disabled={!orders?.length || isDeletingOrders} checked={!!orders?.length && tickedOrders.length === orders.length} onChange={(e) => setSelectedOrderIds(e.target.checked ? orders!.map(o => o.orderId) : [])} />
+                <input type="checkbox" className="w-5 h-5 accent-gold" disabled={!orders?.length || isDeletingOrders} checked={!!orders?.length && tickedOrders.length === orders.length} onChange={(e) => setSelectedOrderIds(e.target.checked ? orders!.map(o => o.orderId) : [])} />
                 Select all {orders?.length || 0}{hasMoreOrders && ' shown'}
               </label>
               {tickedOrders.length > 0 && <button onClick={handleDeleteSelectedOrders} disabled={isDeletingOrders} className="btn-primary min-h-11! bg-red-700! hover:bg-red-800!"><Trash2 className="w-4 h-4" />{isDeletingOrders ? 'Deleting…' : `Delete ${tickedOrders.length}`}</button>}
@@ -865,9 +865,9 @@ export const AdminScreen: React.FC = () => {
                   const busy = busyItems[id];
                   return (
                     <li key={id} className="p-3 sm:p-4 grid grid-cols-[6rem_1fr] sm:grid-cols-[6rem_1fr_auto] gap-x-3.5 gap-y-2 items-center">
-                      <label className="relative w-24 h-24 rounded-2xl overflow-hidden bg-blush cursor-pointer focus-within:ring-2 focus-within:ring-berry" title="Change photo">
+                      <label className="relative w-24 h-24 rounded-2xl overflow-hidden bg-blush cursor-pointer focus-within:ring-2 focus-within:ring-gold" title="Change photo">
                         <img src={cake.images[0]} alt="" className={`w-full h-full object-cover ${cake.isAvailable ? '' : 'grayscale opacity-60'}`} />
-                        <span className="absolute inset-x-0 bottom-0 bg-ink/85 text-white text-xs font-semibold py-1 flex items-center justify-center gap-1">
+                        <span className="absolute inset-x-0 bottom-0 bg-black/75 text-white text-xs font-semibold py-1 flex items-center justify-center gap-1">
                           {busy === 'PHOTO' ? <Loader2 className="w-3 h-3 animate-spin" /> : <ImagePlus className="w-3 h-3" />}{busy === 'PHOTO' ? 'Saving' : 'Change'}
                         </span>
                         <input type="file" accept="image/jpeg,image/png,image/webp" aria-label={`Change photo of ${cake.name}`} disabled={!!busy} onChange={(e) => handleChangeCover(cake, e.target)} className="sr-only" />
@@ -878,11 +878,11 @@ export const AdminScreen: React.FC = () => {
                         <p className="text-sm mt-0.5">{cake.weights.map(w => `${w.key} ${formatPrice(w.price)}`).join(', ')}</p>
                       </div>
                       <div className="col-span-2 sm:col-span-1 flex items-center gap-2">
-                        <button onClick={() => handleToggleAvailability(cake)} disabled={!!busy} aria-pressed={cake.isAvailable} aria-label={`${cake.name} is ${cake.isAvailable ? 'on the menu. Hide it' : 'hidden. Show it'}`} className={`min-h-11 px-3 flex-1 sm:w-28 rounded-full border font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 ${cake.isAvailable ? 'bg-emerald-50 text-emerald-900 border-emerald-700/30' : 'bg-white text-muted border-ink/25'}`}>
+                        <button onClick={() => handleToggleAvailability(cake)} disabled={!!busy} aria-pressed={cake.isAvailable} aria-label={`${cake.name} is ${cake.isAvailable ? 'on the menu. Hide it' : 'hidden. Show it'}`} className={`min-h-11 px-3 flex-1 sm:w-28 rounded-full border font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 ${cake.isAvailable ? 'bg-good text-good-ink border-good-ink/30' : 'bg-transparent text-muted border-ink/25'}`}>
                           {busy === 'VISIBLE' ? <Loader2 className="w-4 h-4 animate-spin" /> : cake.isAvailable ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}{busy === 'VISIBLE' ? 'Saving…' : cake.isAvailable ? 'Visible' : 'Hidden'}
                         </button>
                         <button onClick={() => handleOpenEdit(cake)} disabled={!!busy} aria-label={`Edit ${cake.name}`} className="btn-line min-h-11! flex-1 sm:flex-none">Edit</button>
-                        <button onClick={() => handleDeleteItem(cake)} disabled={!!busy} aria-label={`Delete ${cake.name}`} className="icon-btn text-muted hover:text-berry disabled:opacity-50">{busy === 'DELETE' ? <Loader2 className="w-5 h-5 animate-spin" /> : <Trash2 className="w-5 h-5" />}</button>
+                        <button onClick={() => handleDeleteItem(cake)} disabled={!!busy} aria-label={`Delete ${cake.name}`} className="icon-btn text-muted hover:text-gold disabled:opacity-50">{busy === 'DELETE' ? <Loader2 className="w-5 h-5 animate-spin" /> : <Trash2 className="w-5 h-5" />}</button>
                       </div>
                       {itemErrors[id] && <p role="alert" className="notice-error col-span-full">{itemErrors[id]}</p>}
                     </li>
@@ -948,7 +948,7 @@ export const AdminScreen: React.FC = () => {
                             <img src={imgUrl} alt={`Photo ${idx + 1}`} className="w-full aspect-4/3 object-cover bg-blush" />
                             <div className="flex items-center justify-between pl-2.5">
                               {idx === 0
-                                ? <span className="text-sm font-bold text-berry">Cover photo</span>
+                                ? <span className="text-sm font-bold text-gold">Cover photo</span>
                                 : <button type="button" onClick={() => setEditingCake({ ...editingCake, images: [imgUrl, ...editingCake.images.filter((_, i) => i !== idx)] })} className="min-h-11 text-sm font-semibold inline-flex items-center gap-1"><ArrowUp className="w-4 h-4" />Set as cover</button>}
                               <button
                                 type="button"
@@ -960,13 +960,13 @@ export const AdminScreen: React.FC = () => {
                                     images: updated.length || isNewItem ? updated : ['https://images.unsplash.com/photo-1578985545062-69928b1d9587?auto=format&fit=crop&w=800&q=80']
                                   });
                                 }}
-                                className="icon-btn text-muted hover:text-berry"
+                                className="icon-btn text-muted hover:text-gold"
                               ><Trash2 className="w-4 h-4" /></button>
                             </div>
                           </div>
                         ))}
-                        <button type="button" onClick={() => editFileInputRef.current?.click()} disabled={!!editorBusy} className="min-h-32 rounded-xl border-2 border-dashed border-ink/40 hover:border-berry font-semibold flex flex-col items-center justify-center gap-1.5">
-                          {isUploadingImage ? <Loader2 className="w-6 h-6 text-berry animate-spin" /> : <Upload className="w-6 h-6 text-berry" />}{isUploadingImage ? 'Uploading…' : 'Upload photo'}
+                        <button type="button" onClick={() => editFileInputRef.current?.click()} disabled={!!editorBusy} className="min-h-32 rounded-xl border-2 border-dashed border-ink/40 hover:border-gold font-semibold flex flex-col items-center justify-center gap-1.5">
+                          {isUploadingImage ? <Loader2 className="w-6 h-6 text-gold animate-spin" /> : <Upload className="w-6 h-6 text-gold" />}{isUploadingImage ? 'Uploading…' : 'Upload photo'}
                         </button>
                         <input type="file" ref={editFileInputRef} accept="image/jpeg,image/png,image/webp" multiple onChange={(e) => handleDeviceUpload(e.target)} className="hidden" aria-label="Upload photos" />
                       </div>
@@ -987,7 +987,7 @@ export const AdminScreen: React.FC = () => {
                     {optionRows('addOns', 'Candles and extras', 'Add an extra', 'Candles')}
 
                     <label className="border-t border-line pt-5 flex items-center gap-3">
-                      <input type="checkbox" checked={editingCake.isAvailable} onChange={(e) => setEditingCake({ ...editingCake, isAvailable: e.target.checked })} className="w-6 h-6 accent-berry" />
+                      <input type="checkbox" checked={editingCake.isAvailable} onChange={(e) => setEditingCake({ ...editingCake, isAvailable: e.target.checked })} className="w-6 h-6 accent-gold" />
                       <span><span className="block font-semibold">Show on the menu</span><span className="block text-sm text-muted">{editingCake.isAvailable ? 'Customers can order this item.' : 'Hidden from customers.'}</span></span>
                     </label>
 
@@ -1002,7 +1002,7 @@ export const AdminScreen: React.FC = () => {
                       </div>}
                     </section>
 
-                    {!isNewItem && <button type="button" onClick={() => handleDeleteItem(editingCake)} disabled={!!busyItems[editingCake.id || editingCake._id!]} className="min-h-11 inline-flex items-center gap-2 font-semibold text-red-800 disabled:opacity-50"><Trash2 className="w-5 h-5" />{busyItems[editingCake.id || editingCake._id!] ? 'Deleting…' : 'Delete this item'}</button>}
+                    {!isNewItem && <button type="button" onClick={() => handleDeleteItem(editingCake)} disabled={!!busyItems[editingCake.id || editingCake._id!]} className="min-h-11 inline-flex items-center gap-2 font-semibold text-bad-ink disabled:opacity-50"><Trash2 className="w-5 h-5" />{busyItems[editingCake.id || editingCake._id!] ? 'Deleting…' : 'Delete this item'}</button>}
                     {!isNewItem && itemErrors[editingCake.id || editingCake._id!] && <p role="alert" className="notice-error">{itemErrors[editingCake.id || editingCake._id!]}</p>}
                   </div>
 

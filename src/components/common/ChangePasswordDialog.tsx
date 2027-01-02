@@ -41,7 +41,7 @@ export const ChangePasswordDialog: React.FC<{ onClose?: () => void; onChanged: (
       {field('New password (8 characters or more)', next, setNext, 'new-password', 8)}
       {field('New password again', repeat, setRepeat, 'new-password', 8)}
       <label className="flex items-center gap-2.5 min-h-11">
-        <input type="checkbox" checked={show} onChange={e => setShow(e.target.checked)} className="w-5 h-5 accent-berry" />
+        <input type="checkbox" checked={show} onChange={e => setShow(e.target.checked)} className="w-5 h-5 accent-gold" />
         Show passwords
       </label>
       {error && <p role="alert" className="notice-error">{error}</p>}

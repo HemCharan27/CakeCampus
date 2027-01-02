@@ -6,7 +6,7 @@ import { PageHead } from '../common/PageHead';
 /** Also opens without an account: payment companies and new customers read it before signing up */
 export const PoliciesScreen: React.FC = () => {
   const { setCurrentScreen, selectedCollege, orderCharge, customerToken } = useApp();
-  const link = 'text-berry font-semibold underline underline-offset-4 wrap-anywhere';
+  const link = 'text-gold font-semibold underline underline-offset-4 wrap-anywhere';
   const contact = <>call <a className={`${link} whitespace-nowrap`} href={`tel:${SUPPORT.phone.replace(/\s/g, '')}`}>{SUPPORT.phone}</a> or email <a className={link} href={`mailto:${SUPPORT.email}`}>{SUPPORT.email}</a></>;
 
   const sections: [string, React.ReactNode[]][] = [

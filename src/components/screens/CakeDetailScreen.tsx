@@ -118,7 +118,7 @@ export const CakeDetailScreen: React.FC = () => {
   const cartCount = cart.reduce((n, l) => n + l.qty, 0);
   const row = 'w-full min-h-12 py-2.5 flex items-center gap-3 text-left';
   const mark = (active: boolean, shape: string) => (
-    <span className={`w-5.5 h-5.5 border-2 flex items-center justify-center shrink-0 ${shape} ${active ? 'bg-berry border-berry text-white' : 'border-ink/45'}`}>{active && <Check className="w-3.5 h-3.5" strokeWidth={3} />}</span>
+    <span className={`w-5.5 h-5.5 border-2 flex items-center justify-center shrink-0 ${shape} ${active ? 'bg-berry border-gold text-white' : 'border-ink/45'}`}>{active && <Check className="w-3.5 h-3.5" strokeWidth={3} />}</span>
   );
 
   const extras = (title: string, options: { key: string; extra: number }[], selected: string[], toggle: (key: string) => void) => options.length > 0 && (
@@ -142,7 +142,7 @@ export const CakeDetailScreen: React.FC = () => {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-10 items-start">
         <div className="relative md:sticky md:top-28 space-y-3">
-          <div className="tilt panel p-2.5 md:p-4"><div className="aspect-square rounded-[1.25rem] overflow-hidden bg-blush">
+          <div className="tilt panel overflow-hidden"><div className="aspect-square overflow-hidden bg-blush">
             <img style={{ viewTransitionName: 'cake-photo' }} src={selectedCake.images[activeImageIndex] || selectedCake.images[0]} alt={selectedCake.name} className="w-full h-full object-cover" />
           </div></div>
           <div className="md:hidden absolute top-5 inset-x-5 flex justify-between">
@@ -155,7 +155,7 @@ export const CakeDetailScreen: React.FC = () => {
           {selectedCake.images.length > 1 && (
             <div className="flex gap-2.5 overflow-x-auto no-scrollbar px-5 py-1 md:px-1">
               {selectedCake.images.map((img, idx) => (
-                <button key={idx} onClick={() => setActiveImageIndex(idx)} aria-label={`Photo ${idx + 1}`} aria-pressed={activeImageIndex === idx} className={`w-16 h-16 shrink-0 rounded-2xl overflow-hidden ring-offset-2 ${activeImageIndex === idx ? 'ring-2 ring-berry' : ''}`}>
+                <button key={idx} onClick={() => setActiveImageIndex(idx)} aria-label={`Photo ${idx + 1}`} aria-pressed={activeImageIndex === idx} className={`w-16 h-16 shrink-0 rounded-2xl overflow-hidden ring-offset-2 ${activeImageIndex === idx ? 'ring-2 ring-gold' : ''}`}>
                   <img src={img} alt="" onError={e => { e.currentTarget.parentElement!.hidden = true; }} className="w-full h-full object-cover" />
                 </button>
               ))}
@@ -176,7 +176,7 @@ export const CakeDetailScreen: React.FC = () => {
               {selectedCake.weights.map(w => {
                 const active = selectedWeightKey === w.key;
                 return (
-                  <button key={w.key} type="button" aria-pressed={active} onClick={() => setSelectedWeightKey(w.key)} className={`min-h-18 px-2 rounded-2xl border-2 text-center ${active ? 'border-berry bg-cream' : 'border-ink/20 hover:border-ink'}`}>
+                  <button key={w.key} type="button" aria-pressed={active} onClick={() => setSelectedWeightKey(w.key)} className={`min-h-18 px-2 rounded-2xl border-2 text-center ${active ? 'border-gold bg-cream' : 'border-ink/20 hover:border-ink'}`}>
                     <span className="block font-semibold">{w.key}</span>
                     <span className="block text-muted">{formatPrice(w.price)}</span>
                   </button>
@@ -221,7 +221,7 @@ export const CakeDetailScreen: React.FC = () => {
               ['Order by', '6 PM the day before pickup'],
               ...(orderCharge > 0 ? [[CHARGE_LABEL, `${formatPrice(orderCharge)} for the whole order, added in your cart`]] : []),
               ...(isCake ? [['Name on cake', 'Add up to 45 characters at checkout']] : []),
-              ['Allergies', <>Ask us about ingredients before you order: <a className="whitespace-nowrap text-berry font-semibold underline underline-offset-4" href={`tel:${SUPPORT.phone.replace(/\s/g, '')}`}>{SUPPORT.phone}</a></>],
+              ['Allergies', <>Ask us about ingredients before you order: <a className="whitespace-nowrap text-gold font-semibold underline underline-offset-4" href={`tel:${SUPPORT.phone.replace(/\s/g, '')}`}>{SUPPORT.phone}</a></>],
               ['Cart limit', `3 different items in one order (${cart.length} in your cart)`]
             ] as [string, React.ReactNode][]).map(([term, text]) => (
               <React.Fragment key={term}><dt className="font-semibold text-ink">{term}</dt><dd className="mb-2.5 sm:mb-0">{text}</dd></React.Fragment>

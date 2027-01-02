@@ -22,7 +22,7 @@ export const ContactScreen: React.FC = () => {
   ];
 
   const contact = (Icon: any, title: string, text?: string) => <>
-    <Icon className="w-6 h-6 text-berry shrink-0" />
+    <Icon className="w-6 h-6 text-gold shrink-0" />
     <span className="min-w-0"><span className="block font-semibold wrap-anywhere">{title}</span><span className="block text-sm text-muted">{text}</span></span>
   </>;
   const card = 'panel tilt p-5 flex items-center gap-3.5';
@@ -42,7 +42,7 @@ export const ContactScreen: React.FC = () => {
           {faqs.map(([q, a]) => (
             <details key={q} className="group border-b border-line">
               <summary className="flex items-center justify-between gap-4 min-h-16 py-3 font-semibold list-none [&::-webkit-details-marker]:hidden">
-                {q}<Plus className="w-5 h-5 shrink-0 text-berry group-open:rotate-45 transition-transform" />
+                {q}<Plus className="w-5 h-5 shrink-0 text-gold group-open:rotate-45 transition-transform" />
               </summary>
               <p className="pb-4 pr-9 text-muted">{a}</p>
             </details>
