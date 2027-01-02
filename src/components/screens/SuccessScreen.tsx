@@ -62,7 +62,7 @@ export const SuccessScreen: React.FC = () => {
         <p className="flex gap-3"><CalendarDays className="w-5 h-5 shrink-0 mt-0.5" /><span>{pickupDate}<span className="block text-sm text-cocoa">{SUPPORT.pickupHours}</span></span></p>
         <p className="flex gap-3"><MapPin className="w-5 h-5 shrink-0 mt-0.5" /><span>{lastCreatedOrder.pickupPoint || 'CakeCampus Point'}<span className="block text-sm text-cocoa">{lastCreatedOrder.college}</span></span></p>
         {lastCreatedOrder.cakeMessage && <p className="flex gap-3"><MessageSquareText className="w-5 h-5 shrink-0 mt-0.5" /><span className="min-w-0 wrap-anywhere">{lastCreatedOrder.cakeMessage}<span className="block text-sm text-cocoa">Your message on the cake</span></span></p>}
-        <p className="border-t border-berry/15 pt-3 text-sm text-cocoa">Bring your order ID or roll number ({lastCreatedOrder.customer.rollNumber}) to the counter.</p>
+        <p className="border-t border-line pt-3 text-sm text-cocoa">Bring your order ID or roll number ({lastCreatedOrder.customer.rollNumber}) to the counter.</p>
       </section>
 
       <section className="panel p-6">

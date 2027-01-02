@@ -234,7 +234,7 @@ const DetailsStep: React.FC = () => {
                     {!item.unavailable && <span>{formatPrice(item.lineTotal)}</span>}
                   </li>
                 ))}
-                <li className="flex justify-between text-muted border-t border-berry/15 pt-2.5"><span>{CHARGE_LABEL}</span><span>{formatPrice(deliveryCharge)}</span></li>
+                <li className="flex justify-between text-muted border-t border-line pt-2.5"><span>{CHARGE_LABEL}</span><span>{formatPrice(deliveryCharge)}</span></li>
                 <li className="flex justify-between font-bold text-lg"><span>Total</span><span>{formatPrice(grandTotal)}</span></li>
               </ul>
             </section>

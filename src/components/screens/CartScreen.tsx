@@ -77,7 +77,7 @@ export const CartScreen: React.FC = () => {
         </section>
 
         <div className="panel p-5 md:p-7 space-y-5 md:sticky md:top-28">
-          <section className="flex gap-3 border-b border-berry/15 pb-5">
+          <section className="flex gap-3 border-b border-line pb-5">
             <MapPin className="w-5 h-5 text-berry shrink-0 mt-0.5" />
             <div className="flex-1 min-w-0">
               <h2 className="font-semibold">Collect at {selectedCollege.pickupPoint}</h2>
@@ -90,7 +90,7 @@ export const CartScreen: React.FC = () => {
             <dl className="space-y-2">
               <div className="flex justify-between"><dt className="text-muted">Items</dt><dd>{formatPrice(itemsTotal)}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">{CHARGE_LABEL}</dt><dd>{formatPrice(deliveryCharge)}</dd></div>
-              <div className="flex justify-between border-t border-berry/15 pt-3 font-bold text-xl"><dt>Total</dt><dd>{formatPrice(grandTotal)}</dd></div>
+              <div className="flex justify-between border-t border-line pt-3 font-bold text-xl"><dt>Total</dt><dd>{formatPrice(grandTotal)}</dd></div>
             </dl>
           </section>
 

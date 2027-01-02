@@ -1,6 +1,6 @@
 import React from 'react';
 import { AppProvider, useApp } from './context/AppContext';
-import { Scene } from './components/common/Scene';
+import { useTilt } from './components/common/useTilt';
 import { Header } from './components/Header';
 import { BottomNav } from './components/BottomNav';
 import { Footer } from './components/Footer';
@@ -35,6 +35,8 @@ const AppContent: React.FC = () => {
     setIsAuthModalOpen,
     authModalMode
   } = useApp();
+
+  useTilt();
 
   // Scroll to top on every screen change
   React.useEffect(() => {
@@ -111,7 +113,6 @@ const AppContent: React.FC = () => {
 export default function App() {
   return (
     <AppProvider>
-      <Scene />
       <AppContent />
     </AppProvider>
   );

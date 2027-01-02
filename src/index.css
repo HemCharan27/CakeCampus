@@ -16,9 +16,9 @@
   --color-berry: #a5182d;
   --color-berry-deep: #7f1022;
   --color-muted: #573f39;
-  --color-line: rgb(110 40 45 / 0.16);
-  --color-blush: #fdf3f4;
-  --color-cream: #fbe4e7;
+  --color-line: rgb(58 34 28 / 0.15);
+  --color-blush: #f3f1ef;
+  --color-cream: #e9e5e2;
   --font-sans: 'Figtree', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-serif: 'Gloock', 'Playfair Display', Georgia, serif;
   --text-xs: 0.8125rem;
@@ -30,7 +30,7 @@
   html { color-scheme: light; scroll-padding: 6rem 0 11rem; }
   @media (min-width: 48rem) { html { scroll-padding: 7rem 0 1.5rem; } }
   @media (max-height: 30rem) { html { scroll-padding: 1rem 0; } }
-  body { background: #fbe9ec; color: var(--color-ink); caret-color: var(--color-berry); font-variant-numeric: tabular-nums; }
+  body { color: var(--color-ink); caret-color: var(--color-berry); font-variant-numeric: tabular-nums; }
   ::selection { background: var(--color-cream); }
   html:has(dialog[open]) { overflow: hidden; }
   h1, h2, h3 { text-wrap: balance; }
@@ -43,13 +43,13 @@
 }
 
 /* Glass: a clear slab lit from the top left. Bright rim, a fine line inside it, a highlight along the lit edge, a deeper far edge
-   and a soft lift underneath. The white in it is what keeps text readable over any pearl, so don't make it much thinner. */
+   and a soft lift underneath. The white in it is what keeps text readable over photos, so don't make it much thinner. */
 @utility glass {
-  background: linear-gradient(155deg, rgb(255 255 255 / 0.86), rgb(255 255 255 / 0.7) 42%, rgb(255 248 249 / 0.78));
+  background: linear-gradient(155deg, rgb(255 255 255 / 0.86), rgb(255 255 255 / 0.7) 42%, rgb(255 255 255 / 0.78));
   box-shadow:
-    inset 0 0 0 1.5px rgb(255 255 255 / 0.95), inset 0 0 0 2.5px rgb(110 40 45 / 0.07),
-    inset 2px 9px 12px -7px #fff, inset -3px -12px 18px -10px rgb(150 40 55 / 0.28),
-    0 0 0 0.5px rgb(110 40 45 / 0.14), 0 3px 6px rgb(90 30 35 / 0.08), 0 26px 44px -16px rgb(90 30 35 / 0.34);
+    inset 0 0 0 1.5px rgb(255 255 255 / 0.95), inset 0 0 0 2.5px rgb(58 34 28 / 0.07),
+    inset 2px 9px 12px -7px #fff, inset -3px -12px 18px -10px rgb(58 34 28 / 0.2),
+    0 0 0 0.5px rgb(58 34 28 / 0.14), 0 3px 6px rgb(40 26 22 / 0.08), 0 26px 44px -16px rgb(40 26 22 / 0.34);
   /* Phones skip the blur here: it is slow there, and it would trap the fixed .action-bar inside the block */
   @media (min-width: 48rem) { backdrop-filter: blur(14px) saturate(1.5); }
 }
@@ -78,8 +78,8 @@
 @layer components {
   .btn-primary, .btn-line { @apply inline-flex items-center justify-center gap-2 min-h-12 px-6 rounded-full text-base font-semibold disabled:opacity-50; }
   .btn-primary, .berry {
-    @apply text-white; background: linear-gradient(#bb2940, #97142a);
-    box-shadow: inset 0 1.5px 1px rgb(255 255 255 / 0.5), inset 0 -4px 7px rgb(60 0 12 / 0.35), 0 10px 20px -8px rgb(138 20 38 / 0.65);
+    @apply text-white; background: linear-gradient(#ae1c31, #8c1226);
+    box-shadow: inset 0 1.5px 1px rgb(255 255 255 / 0.5), inset 0 -4px 7px rgb(60 0 12 / 0.35), 0 10px 18px -8px rgb(40 26 22 / 0.55);
   }
   .btn-primary, .btn-line { transition: translate 0.15s, filter 0.15s; }
   .btn-primary:hover:enabled, .btn-line:hover:enabled { translate: 0 -2px; }
@@ -125,20 +125,13 @@ input, select, textarea { font-size: 1rem; }
   box-shadow: inset 0 1.5px 1px rgb(255 255 255 / 0.4), inset 0 -3px 5px rgb(0 0 0 / 0.35), 0 8px 16px -4px rgb(92 45 20 / 0.55); }
 .logo-word { font: 900 1.375rem/1.2 ui-serif, Georgia, Cambria, 'Times New Roman', Times, serif; letter-spacing: -0.025em; }
 
-/* The background: sugar pearls drifting behind the glass */
-.scene { position: fixed; inset: 0; z-index: -10; overflow: hidden; --x: 0; --y: 0;
-  background: radial-gradient(60rem 40rem at 8% 0%, #ffd3da, transparent 70%), radial-gradient(50rem 44rem at 100% 30%, #f9c9b4, transparent 70%), radial-gradient(60rem 40rem at 30% 105%, #f4b3c0, transparent 70%), #fbe9ec; }
-.scene > span { position: absolute; transition: translate 0.6s ease-out; translate: calc(var(--x) * var(--depth) * -5rem) calc(var(--y) * var(--depth) * -5rem); }
-@supports (animation-timeline: scroll()) { .scene > span { animation: passBy linear both; animation-timeline: scroll(root); } }
-@keyframes passBy { to { transform: translateY(calc(var(--depth) * -22vh)); } }
-.scene .pearl { animation: drift 10s ease-in-out infinite alternate; }
-@keyframes drift { from { transform: translate3d(0, 1.5rem, 0) scale(0.94); } to { transform: translate3d(1rem, -2rem, 0) scale(1.05); } }
-.pearl { display: block; aspect-ratio: 1; border-radius: 50%; --pearl: #fff1ea; --pearl-dark: #dca596;
+/* The background: soft studio light, neutral so the cakes bring the colour. Fixed, so the glass moves over it. */
+body::before { content: ''; position: fixed; inset: 0; z-index: -10;
+  background: linear-gradient(115deg, transparent 30%, rgb(255 255 255 / 0.9) 46%, transparent 62%), radial-gradient(70rem 50rem at 100% 100%, #cfcac6, transparent 70%), radial-gradient(60rem 46rem at 0% 20%, #dad6d2, transparent 70%), #efedeb; }
+.pearl { display: block; aspect-ratio: 1; border-radius: 50%; --pearl: #fffaf0; --pearl-dark: #d3c1a6;
   background: radial-gradient(circle at 33% 25%, rgb(255 255 255 / 0.95) 0 5%, rgb(255 255 255 / 0.35) 13%, transparent 30%), radial-gradient(circle at 62% 92%, rgb(255 255 255 / 0.45), transparent 32%), radial-gradient(circle at 38% 30%, var(--pearl) 30%, var(--pearl-dark) 92%);
-  box-shadow: 0 1.5rem 2.5rem -0.75rem rgb(90 30 35 / 0.35); }
-.pearl-berry { --pearl: #e2475f; --pearl-dark: #8c1329; }
-.pearl-choc { --pearl: #a0614a; --pearl-dark: #48231a; }
-.pearl-pink { --pearl: #ffb9c6; --pearl-dark: #d9677e; }
+  box-shadow: 0 1.5rem 2.5rem -0.75rem rgb(40 26 22 / 0.35); }
+.pearl-choc { --pearl: #8a5238; --pearl-dark: #351a11; }
 
 /* Home's first picture: a slab that sways on its own, with the words standing in front of it */
 .stage { perspective: 1300px; }
@@ -149,13 +142,13 @@ input, select, textarea { font-size: 1rem; }
 .cake3d { container-type: inline-size; width: 100%; max-width: 30rem; margin-inline: auto; position: relative; }
 .cake3d-body { position: relative; height: 97cqw; animation: hover 5s ease-in-out infinite alternate; }
 .cake3d-body > * { position: absolute; }
-.cake3d-shadow { position: absolute; left: 4cqw; right: 4cqw; top: 62cqw; height: 34cqw; border-radius: 50%; background: rgb(90 30 35 / 0.5); filter: blur(22px); }
-.cake3d-plate { left: 0; width: 100cqw; top: 33cqw; height: 60cqw; border-radius: 50%; background: linear-gradient(120deg, #fff, #f3d9dd 55%, #fff); box-shadow: inset 0 -5px 8px rgb(150 40 55 / 0.35), inset 0 0 0 1.5cqw rgb(255 255 255 / 0.9), 0 6px 0 -1px #e5bcc3; }
+.cake3d-shadow { position: absolute; left: 4cqw; right: 4cqw; top: 62cqw; height: 34cqw; border-radius: 50%; background: rgb(40 26 22 / 0.5); filter: blur(22px); }
+.cake3d-plate { left: 0; width: 100cqw; top: 33cqw; height: 60cqw; border-radius: 50%; background: linear-gradient(120deg, #fff, #e4e0dd 55%, #fff); box-shadow: inset 0 -5px 8px rgb(58 34 28 / 0.25), inset 0 0 0 1.5cqw rgb(255 255 255 / 0.9), 0 6px 0 -1px #c9c3bf; }
 .cake3d-side { left: 7cqw; width: 86cqw; top: 31cqw; border-radius: 0 0 50% 50% / 0 0 26.6cqw 26.6cqw; }
 .cake3d-shade { height: 58cqw; background: linear-gradient(to right, rgb(40 8 8 / 0.45), transparent 22%, rgb(255 255 255 / 0.28) 34%, transparent 50%, rgb(40 8 8 / 0.5)); }
 .cake3d-drip { width: 5.4cqw; margin-left: -2.7cqw; border-radius: 99px; background: linear-gradient(to right, #6d3a2b, #3c1c13 45%, #2a120c); }
 .cake3d-top { left: 7cqw; top: -12cqw; width: 86cqw; height: 86cqw; border-radius: 50%; display: grid; place-items: center; transform: rotateX(51.8deg); color: #fff3ea;
-  background: radial-gradient(circle at 30% 22%, rgb(255 225 210 / 0.35), transparent 34%), #40200f; box-shadow: inset 0 0 0 1.2cqw #5d3020, inset 0 3cqw 5cqw rgb(255 210 190 / 0.2); }
+  background: radial-gradient(circle at 30% 22%, rgb(255 238 220 / 0.3), transparent 34%), #40200f; box-shadow: inset 0 0 0 1.2cqw #5d3020, inset 0 3cqw 5cqw rgb(255 210 190 / 0.2); }
 .cake3d-top p { width: 58cqw; text-align: center; text-wrap: balance; overflow-wrap: anywhere; font-family: var(--font-serif); line-height: 1.08; text-shadow: 0 0.06em 0 #b98a78, 0 0.12em 0.1em rgb(0 0 0 / 0.6); animation: turn 6s ease-in-out infinite alternate; }
 @keyframes turn { from { rotate: -5deg; } to { rotate: 4deg; } }
 .cake3d-pearl { display: none; width: 6.4cqw; box-shadow: 0 1cqw 1cqw rgb(0 0 0 / 0.4); }
@@ -167,6 +160,6 @@ input, select, textarea { font-size: 1rem; }
 input[type=search]::-webkit-search-cancel-button { filter: grayscale(1) brightness(.4); }
 
 @media (prefers-reduced-motion: reduce) {
-  .tilt, .scene > span, .cake3d-pearl { animation: none !important; }
+  .tilt, .cake3d-pearl { animation: none !important; }
   *, *::before, *::after, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }

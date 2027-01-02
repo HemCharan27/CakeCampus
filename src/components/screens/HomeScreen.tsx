@@ -77,10 +77,7 @@ export const HomeScreen: React.FC = () => {
     <>
       <section className="stage px-2.5 md:px-8 pt-1 md:pt-3">
         <div className="sway max-w-7xl mx-auto relative min-h-[min(36rem,80dvh)] md:min-h-[min(38rem,80dvh)] short:min-h-0 flex items-end">
-          <img src="/hero_cake.jpg" alt="A slice of chocolate strawberry cake being lifted, dripping with ganache" className="absolute inset-0 w-full h-full rounded-[2rem] md:rounded-[3rem] object-cover object-[72%_0%] md:object-[50%_38%] shadow-[inset_0_0_0_2px_white,0_40px_60px_-24px_rgb(58_20_20/0.6)]" />
-          <i aria-hidden className="pearl pearl-berry absolute w-16 md:w-28 right-5 md:right-16 -top-5 md:-top-8 [transform:translateZ(90px)]" />
-          <i aria-hidden className="pearl pearl-cream absolute w-9 md:w-16 right-3 md:-right-4 top-16 md:top-32 [transform:translateZ(130px)]" />
-          <i aria-hidden className="pearl pearl-choc absolute w-11 md:w-20 right-6 md:right-40 bottom-[46%] md:-bottom-8 [transform:translateZ(110px)]" />
+          <img src="/hero_cake.jpg" alt="A slice of chocolate strawberry cake being lifted, dripping with ganache" className="absolute inset-0 w-full h-full rounded-[2rem] md:rounded-[3rem] object-cover object-[72%_0%] md:object-[50%_38%] shadow-[inset_0_0_0_2px_white,0_40px_60px_-24px_rgb(40_26_22/0.6)]" />
           <div className="glass-bar relative w-full md:max-w-xl m-3 md:m-10 rounded-[1.75rem] md:rounded-[2.5rem] p-5 md:p-10 [transform:translateZ(45px)]">
             <h1 className="font-serif text-[min(2.5rem,12vw)] md:text-7xl short:md:text-5xl leading-[1.02]">{headline}</h1>
             <p className="mt-2.5 md:mt-4 md:text-lg">Order in the next {timeLeft} to collect {onPickupDay}.</p>
