@@ -37,10 +37,10 @@ export const PoliciesScreen: React.FC = () => {
   return (
     <>
       <PageHead title="Refunds and policies" onBack={() => setCurrentScreen('home')} backLabel={customerToken ? 'Back to home' : 'Back to sign in'} />
-      <div className="page pb-40! md:pb-12!">
-        <div className="max-w-2xl space-y-9">
+      <div className="page px-2.5! sm:px-8! pt-2! pb-40! md:pb-12!">
+        <div className="grid lg:grid-cols-2 gap-4 md:gap-6 items-start">
           {sections.map(([title, lines]) => (
-            <section key={title} className="space-y-3">
+            <section key={title} className="panel tilt p-5 md:p-8 space-y-3">
               <h2 className="font-serif text-2xl md:text-3xl">{title}</h2>
               {lines.map((line, i) => <p key={i}>{line}</p>)}
             </section>

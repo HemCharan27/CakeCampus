@@ -12,9 +12,9 @@ export const AboutScreen: React.FC = () => {
   return (
     <>
       <PageHead title="About" onBack={() => setCurrentScreen('home')} backLabel="Back to home" />
-      <div className="page pb-40! md:pb-12! grid md:grid-cols-2 gap-7 md:gap-16 items-start">
-        <img src="/hero_cake.jpg" alt="Chocolate layer cake with strawberries" className="w-full aspect-4/5 md:aspect-square object-cover object-[70%_50%] rounded-3xl" />
-        <div className="space-y-6">
+      <div className="page px-2.5! sm:px-8! pt-2! pb-40! md:pb-12! grid md:grid-cols-2 gap-4 md:gap-8 items-start">
+        <div className="tilt panel p-2.5 md:p-4 md:sticky md:top-28"><img src="/hero_cake.jpg" alt="Chocolate layer cake with strawberries" className="w-full aspect-square object-cover object-[70%_50%] rounded-[1.25rem]" /></div>
+        <div className="panel p-5 md:p-9 space-y-6">
           <div>
             <h2 className="font-serif text-4xl md:text-6xl leading-[1.08]">A bakery that comes to campus</h2>
             <p className="text-muted mt-3">Birthdays, results day, farewells: students shouldn’t have to cross the city for a good cake. CakeCampus takes your order online and brings it to one pickup point on your campus.</p>

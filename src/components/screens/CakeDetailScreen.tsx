@@ -135,19 +135,19 @@ export const CakeDetailScreen: React.FC = () => {
   );
 
   return (
-    <div className="max-w-7xl mx-auto md:px-8 md:py-8 pb-32 md:pb-8">
-      <button onClick={() => setCurrentScreen('catalog')} className="hidden md:inline-flex items-center gap-2 min-h-11 text-muted hover:text-ink mb-3">
+    <div className="max-w-7xl mx-auto px-2.5 md:px-8 pt-2.5 md:py-4 pb-32 md:pb-8">
+      <button onClick={() => setCurrentScreen('catalog')} className="hidden md:inline-flex btn-line min-h-11! mb-5">
         <ArrowLeft className="w-4 h-4" />Back to the menu
       </button>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-16 items-start">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-10 items-start">
         <div className="relative md:sticky md:top-28 space-y-3">
-          <div className="aspect-square md:rounded-3xl overflow-hidden bg-blush">
+          <div className="tilt panel p-2.5 md:p-4"><div className="aspect-square rounded-[1.25rem] overflow-hidden bg-blush">
             <img style={{ viewTransitionName: 'cake-photo' }} src={selectedCake.images[activeImageIndex] || selectedCake.images[0]} alt={selectedCake.name} className="w-full h-full object-cover" />
-          </div>
-          <div className="md:hidden absolute top-3 inset-x-3 flex justify-between">
-            <button onClick={() => setCurrentScreen('catalog')} aria-label="Back to the menu" className="icon-btn bg-white shadow-md"><ArrowLeft className="w-5 h-5" /></button>
-            <button onClick={() => setCurrentScreen('cart')} aria-label={`View cart, ${cartCount} items`} className="icon-btn bg-white shadow-md relative">
+          </div></div>
+          <div className="md:hidden absolute top-5 inset-x-5 flex justify-between">
+            <button onClick={() => setCurrentScreen('catalog')} aria-label="Back to the menu" className="icon-btn glass-bar"><ArrowLeft className="w-5 h-5" /></button>
+            <button onClick={() => setCurrentScreen('cart')} aria-label={`View cart, ${cartCount} items`} className="icon-btn glass-bar relative">
               <ShoppingBag className="w-5 h-5" />
               {cartCount > 0 && <span className="absolute -top-1.5 -right-1.5 bg-berry text-white text-xs font-bold min-w-5 h-5 px-1 rounded-full flex items-center justify-center">{cartCount}</span>}
             </button>
@@ -163,7 +163,7 @@ export const CakeDetailScreen: React.FC = () => {
           )}
         </div>
 
-        <div className="px-5 md:px-0 pt-1 space-y-9">
+        <div className="panel p-5 md:p-9 space-y-9">
           <div>
             <div className="flex flex-wrap items-center gap-x-3 text-sm text-muted"><DietaryBadge dietary={selectedCake.dietary} />{selectedCake.category}</div>
             <h1 className="font-serif text-4xl md:text-5xl leading-[1.05] mt-2.5">{selectedCake.name}</h1>

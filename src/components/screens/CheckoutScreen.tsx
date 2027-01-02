@@ -161,12 +161,12 @@ const DetailsStep: React.FC = () => {
     <div className="min-h-dvh md:min-h-0">
       <PageHead title="Checkout" onBack={() => setCurrentScreen('cart')} backLabel="Back to cart" />
 
-      <div className="max-w-7xl mx-auto px-5 sm:px-8 pt-2 pb-48 md:py-10 space-y-5">
+      <div className="max-w-7xl mx-auto px-2.5 sm:px-8 pt-2 pb-48 md:py-6 space-y-5">
         <TestPaymentNote />
         {errorMessage && <ErrorNote>{errorMessage}</ErrorNote>}
 
-        <form onSubmit={handlePlaceOrder} className="grid grid-cols-1 md:grid-cols-[1fr_20rem] lg:grid-cols-[1fr_24rem] gap-8 md:gap-14 items-start">
-          <div className="space-y-9 min-w-0">
+        <form onSubmit={handlePlaceOrder} className="grid grid-cols-1 md:grid-cols-[1fr_20rem] lg:grid-cols-[1fr_24rem] gap-4 md:gap-8 items-start">
+          <div className="space-y-4 md:space-y-6 min-w-0 *:rounded-[1.75rem] *:glass *:p-5 md:*:p-7">
             <section>
               <h2 className="font-serif text-2xl md:text-3xl">When will you collect it?</h2>
               <p className="text-sm text-muted mb-3">Orders close at 6 PM the day before.</p>
@@ -224,7 +224,7 @@ const DetailsStep: React.FC = () => {
             </section>
           </div>
 
-          <div className="rounded-3xl bg-blush p-5 md:p-7 space-y-5 md:sticky md:top-28">
+          <div className="panel p-5 md:p-7 space-y-5 md:sticky md:top-28">
             <section>
               <h2 className="font-serif text-2xl mb-3">Your order</h2>
               <ul className="space-y-2.5">
@@ -381,8 +381,8 @@ const PaymentStep: React.FC<{ orderId: string }> = ({ orderId }) => {
     return (
       <>
         {head}
-        {!loadError ? <p role="status" className="py-14 px-5 text-center text-muted">Opening the payment page for order {orderId}…</p> : (
-          <div role="alert" className="max-w-xl mx-auto py-14 px-5 text-center space-y-4">
+        {!loadError ? <p role="status" className="panel max-w-xl mx-2.5 sm:mx-auto mt-4 py-14 px-5 text-center text-muted">Opening the payment page for order {orderId}…</p> : (
+          <div role="alert" className="panel max-w-xl mx-2.5 sm:mx-auto mt-4 py-14 px-5 text-center space-y-4">
             <p className="text-xl font-bold">Order {orderId}</p>
             <p>{loadError.message}</p>
             {!loadError.canRetry && <p>Call {callUs} if you need help.</p>}
@@ -400,7 +400,7 @@ const PaymentStep: React.FC<{ orderId: string }> = ({ orderId }) => {
   return (
     <>
       {head}
-      <div className="max-w-xl mx-auto px-5 sm:px-8 pt-2 pb-40 md:py-10 space-y-5">
+      <div className="max-w-xl mx-auto px-2.5 sm:px-8 pt-2 pb-40 md:py-6 space-y-5">
         <TestPaymentNote show={test} />
         {shownTotal !== undefined && shownTotal !== totalAmount && (
           <p className={warning}><strong>The total is {formatPrice(totalAmount)}, not {formatPrice(shownTotal)}.</strong> A price changed while you were ordering.</p>

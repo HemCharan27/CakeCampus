@@ -68,7 +68,7 @@ export const OrderTrackScreen: React.FC = () => {
   const message = (title: string, text: string, button: string, onClick: () => void) => (
     <>
       {head}
-      <div className="page py-20! text-center space-y-4">
+      <div className="panel max-w-xl mx-2.5 sm:mx-auto mt-4 mb-40 md:mb-16 py-14 px-5 text-center space-y-4">
         <p className="font-serif text-3xl">{title}</p>
         <p className="text-muted">{text}</p>
         <button onClick={onClick} className="btn-primary">{button}</button>
@@ -84,7 +84,7 @@ export const OrderTrackScreen: React.FC = () => {
   if (customerOrders.length === 0 && ordersError) return (
     <>
       {head}
-      <div role="alert" className="py-14 px-5 text-center space-y-4">
+      <div role="alert" className="panel max-w-xl mx-2.5 sm:mx-auto mt-4 py-14 px-5 text-center space-y-4">
         <p className="text-xl font-bold">We couldn’t load your orders</p>
         <p className="text-muted">Your orders are safe. Check your connection and try again.</p>
         <button onClick={refresh} className="btn-line">Try again</button>
@@ -123,7 +123,7 @@ export const OrderTrackScreen: React.FC = () => {
   return (
     <div className="min-h-dvh md:min-h-0">
       {head}
-      <div className="max-w-3xl md:max-w-7xl mx-auto px-5 sm:px-8 pt-2 pb-40 md:py-10 space-y-4">
+      <div className="max-w-3xl md:max-w-7xl mx-auto px-2.5 sm:px-8 pt-2 pb-40 md:py-6 space-y-4">
         {ordersError && !isLoading && (
           <div role="alert" className="notice-error flex items-center justify-between gap-3">We couldn’t refresh your orders, so this may be out of date.<button onClick={refresh} className="min-h-11 font-bold underline underline-offset-4 whitespace-nowrap">Try again</button></div>
         )}
@@ -134,7 +134,7 @@ export const OrderTrackScreen: React.FC = () => {
           // Payment closes at 6 PM the day before
           const isClosed = needsPayment && isoDay(order.pickupDate) < orderDeadline().earliestPickup;
           return (
-            <section key={order.orderId} className="panel">
+            <section key={order.orderId} className="panel tilt">
               <button onClick={() => setSelectedOrderId(isOpen ? null : order.orderId)} aria-expanded={isOpen} className="w-full p-5 text-left flex items-start gap-3 rounded-3xl">
                 <span className="flex-1 min-w-0">
                   <span className={`block font-serif text-2xl leading-tight ${isProblem || needsPayment ? 'text-berry' : order.status === 'COMPLETED' ? '' : 'text-emerald-800'}`}>{STATUS_LABELS[order.status]}</span>
@@ -184,7 +184,7 @@ export const OrderTrackScreen: React.FC = () => {
             </section>
           );
         })}
-        <p className="text-sm text-muted">{missingOrder}</p>
+        <p className="panel px-5 py-3 text-sm text-muted">{missingOrder}</p>
       </div>
     </div>
   );

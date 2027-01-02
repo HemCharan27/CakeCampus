@@ -29,7 +29,8 @@ export const CakesCatalogScreen: React.FC = () => {
   const clearFilters = () => { setSearchQuery(''); setSelectedCategory('All'); setDietaryFilter('all'); };
 
   return (
-    <div className="max-w-7xl mx-auto px-5 sm:px-8 pt-5 md:pt-12 pb-44 md:pb-20">
+    <div className="max-w-7xl mx-auto px-2.5 sm:px-8 pt-2 md:pt-6 pb-44 md:pb-20">
+      <div className="panel p-5 pb-2 md:p-8 md:pb-4">
       <div className="md:flex md:items-end md:justify-between md:gap-8">
         {!hasBiscuits ? <h1 className="min-h-11 font-serif text-4xl md:text-5xl">Cakes</h1> : <div role="group" aria-label="Cakes or biscuits" className="flex flex-wrap gap-x-6">
           <h1 className="sr-only">Menu</h1>
@@ -42,7 +43,7 @@ export const CakesCatalogScreen: React.FC = () => {
         <label className="relative block mt-4 md:mt-0 md:w-96">
           <span className="sr-only">Search the menu</span>
           <Search className="w-5 h-5 text-muted absolute left-5 top-1/2 -translate-y-1/2" />
-          <input type="search" placeholder="Search the menu" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="field pl-13! rounded-full! bg-blush! border-transparent!" />
+          <input type="search" placeholder="Search the menu" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="field pl-13! rounded-full!" />
         </label>
       </div>
 
@@ -69,17 +70,18 @@ export const CakesCatalogScreen: React.FC = () => {
           })}
         </div>
       </div>
+      </div>
 
       <div className="mt-4 md:mt-8 min-h-[50dvh]">
         {cakes.length === 0 ? (
           <MenuStatus />
         ) : items.length === 0 ? (
-          <div className="py-16 text-center space-y-4">
+          <div className="panel py-16 px-5 text-center space-y-4">
             <p className="font-serif text-2xl">{q ? 'No item matches that search' : 'Nothing matches those filters'}</p>
             <button onClick={clearFilters} className="btn-line">{q ? 'See the whole menu' : 'Clear filters'}</button>
           </div>
         ) : (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-9 md:gap-y-14">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-8">
             {items.map(item => <CakeCard key={item.id || item._id} item={item} />)}
           </div>
         )}

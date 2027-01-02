@@ -1,6 +1,7 @@
 import React from 'react';
 import { useApp } from '../context/AppContext';
 import { SUPPORT } from '../config';
+import { BrandLogo } from './common/BrandLogo';
 import { ScreenType } from '../types';
 
 const LINKS: [ScreenType, string][] = [
@@ -13,11 +14,11 @@ export const Footer: React.FC = () => {
   const link = 'min-h-11 md:min-h-8 inline-flex items-center hover:text-ink hover:underline underline-offset-4';
   return (
     // Phones show it at the end of the home page only; the other screens end like an app does
-    <footer className={`bg-blush text-muted pb-36 md:pb-0 ${currentScreen === 'home' ? '' : 'hidden md:block'}`}>
-      <div className="max-w-7xl mx-auto px-5 sm:px-8 py-9 md:py-14 grid grid-cols-1 gap-6 md:grid-cols-[1.3fr_1fr_1fr_1fr]">
+    <footer className={`text-muted px-2.5 md:px-8 pb-40 md:pb-8 ${currentScreen === 'home' ? '' : 'hidden md:block'}`}>
+      <div className="panel max-w-7xl mx-auto px-5 sm:px-8 py-8 md:py-10 grid grid-cols-1 gap-6 md:grid-cols-[1.3fr_1fr_1fr_1fr]">
         <div>
-          <p className="font-serif leading-9 text-[min(1.875rem,14vw)] text-ink">CakeCampus</p>
-          <p className="mt-1">Fresh cakes{hasBiscuits && ' and biscuits'}, collected on your campus.</p>
+          <BrandLogo className="text-ink" />
+          <p className="mt-2">Fresh cakes{hasBiscuits && ' and biscuits'}, collected on your campus.</p>
         </div>
         <nav aria-label="Footer" className="grid grid-cols-2 md:grid-cols-1 justify-items-start">
           {LINKS.map(([screen, label]) => <button key={screen} onClick={() => setCurrentScreen(screen)} className={link}>{label}</button>)}

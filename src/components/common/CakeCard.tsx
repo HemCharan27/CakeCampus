@@ -17,15 +17,15 @@ export const CakeCard: React.FC<{ item: CakeItem; className?: string }> = ({ ite
   };
 
   return (
-    <article className={`flex flex-col ${className}`}>
-      <button onClick={open} className="relative text-left rounded-3xl">
-        <span className="block w-full aspect-5/4 rounded-3xl overflow-hidden bg-blush">
+    <article className={`tilt panel p-3 pb-4 flex flex-col ${className}`}>
+      <button onClick={open} className="relative text-left rounded-[1.25rem]">
+        <span className="block w-full aspect-5/4 rounded-[1.25rem] overflow-hidden shadow-[0_12px_20px_-10px_rgb(58_34_28/0.5)] bg-blush">
           <img ref={photo} src={item.images[0]} alt="" loading="lazy" className="w-full h-full object-cover" />
         </span>
         <DietaryBadge dietary={item.dietary} className="absolute top-3 left-3 bg-white rounded-full pl-2 pr-3 py-1" />
-        <span className="block font-serif text-[1.4rem] leading-tight mt-3.5">{item.name}</span>
+        <span className="block font-serif text-[1.4rem] leading-tight mt-3.5 px-2">{item.name}</span>
       </button>
-      <div className="mt-2 flex items-center justify-between gap-3">
+      <div className="mt-auto pt-2 px-2 flex items-center justify-between gap-3">
         <p>{item.weights.length > 1 && <span className="text-muted">From </span>}<span className="text-lg font-bold">{formatPrice(Math.min(...item.weights.map(w => w.price)))}</span></p>
         <AddToCart item={item} />
       </div>

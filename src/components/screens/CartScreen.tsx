@@ -22,7 +22,7 @@ export const CartScreen: React.FC = () => {
   const [undo, setUndo] = useState<{ text: string; cart: CartItem[] } | null>(null);
   const remove = (item: CartItem) => { setUndo({ text: `${item.cakeName} removed`, cart }); removeFromCart(item.id); };
   const undoBar = <div role="status">{undo && (
-    <p className="mb-5 pl-5 pr-2 py-1 min-h-14 rounded-2xl bg-cream flex items-center justify-between gap-3 text-left">
+    <p className="mb-5 pl-5 pr-2 py-1 min-h-14 rounded-2xl glass flex items-center justify-between gap-3 text-left">
       {undo.text}<button onClick={() => { restoreCart(undo.cart); setUndo(null); }} className="min-h-11 px-3 font-bold text-berry">Undo</button>
     </p>
   )}</div>;
@@ -35,7 +35,7 @@ export const CartScreen: React.FC = () => {
       <>
         {head}
         <div className="max-w-md mx-auto px-5 pt-2">{undoBar}</div>
-        <div className="page py-16! text-center space-y-4">
+        <div className="panel max-w-xl mx-2.5 sm:mx-auto mt-4 mb-40 md:mb-16 px-5 py-14 text-center space-y-4">
           <p className="font-serif text-3xl">Your cart is empty</p>
           <p className="text-muted">{orderDeadline().text}.</p>
           <button onClick={() => setCurrentScreen('catalog')} className="btn-primary">See the menu</button>
@@ -47,13 +47,13 @@ export const CartScreen: React.FC = () => {
   return (
     <div className="min-h-dvh md:min-h-0">
       {head}
-      <div className="max-w-7xl mx-auto px-5 sm:px-8 pt-2 pb-32 md:py-10 grid grid-cols-1 md:grid-cols-[1fr_20rem] lg:grid-cols-[1fr_24rem] gap-5 md:gap-14 items-start">
+      <div className="max-w-7xl mx-auto px-2.5 sm:px-8 pt-2 pb-32 md:py-6 grid grid-cols-1 md:grid-cols-[1fr_20rem] lg:grid-cols-[1fr_24rem] gap-4 md:gap-8 items-start">
         <section>
           {undoBar}
-          <ul className="divide-y divide-line">
+          <ul className="space-y-4">
             {cart.map(item => (
-              <li key={item.id} onClick={e => keepFocus(e.currentTarget)} className="py-5 first:pt-0 flex flex-wrap gap-4">
-                <img src={item.image} alt="" className={`w-24 h-24 md:w-36 md:h-36 rounded-3xl object-cover bg-blush shrink-0 ${item.unavailable ? 'grayscale opacity-60' : ''}`} />
+              <li key={item.id} onClick={e => keepFocus(e.currentTarget)} className="panel tilt p-3.5 md:p-5 flex flex-wrap gap-4">
+                <img src={item.image} alt="" className={`w-24 h-24 md:w-36 md:h-36 rounded-[1.25rem] object-cover bg-blush shrink-0 ${item.unavailable ? 'grayscale opacity-60' : ''}`} />
                 <div className="flex-1 min-w-40">
                   <h2 className="font-serif text-xl md:text-2xl leading-tight">{item.cakeName}</h2>
                   <p className="text-sm text-muted">{[item.weightKey, item.flavourKey, ...(item.toppingKeys || []), ...(item.addOnKeys || [])].join(', ')}</p>
@@ -68,7 +68,7 @@ export const CartScreen: React.FC = () => {
               </li>
             ))}
           </ul>
-          <div className="border-t border-line pt-2 -mb-2 flex items-center justify-between gap-3">
+          <div className="panel mt-4 px-5 py-2 flex items-center justify-between gap-3">
             {cart.length < 3
               ? <button onClick={() => setCurrentScreen('catalog')} className="min-h-11 inline-flex items-center gap-1.5 font-semibold text-berry"><Plus className="w-5 h-5" />Add another item</button>
               : <span className="min-h-11 inline-flex items-center font-semibold">Your cart is full</span>}
@@ -76,7 +76,7 @@ export const CartScreen: React.FC = () => {
           </div>
         </section>
 
-        <div className="rounded-3xl bg-blush p-5 md:p-7 space-y-5 md:sticky md:top-28">
+        <div className="panel p-5 md:p-7 space-y-5 md:sticky md:top-28">
           <section className="flex gap-3 border-b border-berry/15 pb-5">
             <MapPin className="w-5 h-5 text-berry shrink-0 mt-0.5" />
             <div className="flex-1 min-w-0">

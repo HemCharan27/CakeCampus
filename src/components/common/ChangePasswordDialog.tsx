@@ -49,7 +49,7 @@ export const ChangePasswordDialog: React.FC<{ onClose?: () => void; onChanged: (
   );
 
   if (!onClose) return (
-    <main className="min-h-dvh bg-blush flex items-center justify-center p-4">
+    <main className="min-h-dvh flex items-center justify-center p-4">
       <form onSubmit={handleSubmit} className="panel w-full max-w-sm p-5 sm:p-7 space-y-4">
         <h1 className="font-serif text-3xl">Choose a new password</h1>
         <p className="text-muted">This account still has its first password, which other people may know. Change it to open the admin page, and keep the new one somewhere safe.</p>

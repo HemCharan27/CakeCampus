@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { ArrowUp, Cake, ClipboardList, CreditCard, Eye, EyeOff, ImagePlus, Loader2, LogOut, Lock, Mail, MoreVertical, Plus, RefreshCw, Search, Store, Trash2, Upload, X } from 'lucide-react';
 import { CanonicalOrderStatus, OrderData, CakeItem } from '../../types';
 import { API_BASE, CHARGE_LABEL, api as callApi } from '../../config';
+import { BrandLogo } from '../common/BrandLogo';
 import { DietaryBadge } from '../common/DietaryBadge';
 import { CakeCard } from '../common/CakeCard';
 import { ChangePasswordDialog } from '../common/ChangePasswordDialog';
@@ -563,7 +564,7 @@ export const AdminScreen: React.FC = () => {
   // Signed in on this device, but the server hasn't confirmed it yet or can't be reached
   if (adminToken && !adminUser) {
     return (
-      <main className="min-h-dvh bg-blush flex items-center justify-center p-4">
+      <main className="min-h-dvh flex items-center justify-center p-4">
         <div className="panel w-full max-w-sm p-5 sm:p-7 space-y-4">
           <h1 className="font-serif text-3xl">Opening the admin page…</h1>
           <p className="text-muted">If this takes long, check your connection and try again.</p>
@@ -576,11 +577,11 @@ export const AdminScreen: React.FC = () => {
 
   if (!adminUser || !adminToken) {
     return (
-      <main className="min-h-dvh bg-blush flex flex-col items-center justify-center p-4">
+      <main className="min-h-dvh flex flex-col items-center justify-center p-4">
         <form onSubmit={handleLoginSubmit} className="panel w-full max-w-sm p-5 sm:p-7 space-y-4">
           <div>
-            <p className="text-berry font-semibold">CakeCampus</p>
-            <h1 className="font-serif text-3xl mt-1">Admin sign in</h1>
+            <BrandLogo />
+            <h1 className="font-serif text-3xl mt-4">Admin sign in</h1>
           </div>
           {loginError && <p role="alert" className="notice-error">{loginError}</p>}
           <label className="block"><span className="label">Email</span>
@@ -619,7 +620,7 @@ export const AdminScreen: React.FC = () => {
       <input type="search" placeholder={label} value={value} onChange={(e) => onChange(e.target.value)} maxLength={200} className="field pl-12!" />
     </label>
   );
-  const chip = (active: boolean) => `min-h-11 px-4 rounded-full border whitespace-nowrap font-semibold ${active ? 'bg-cream border-transparent text-berry-deep' : 'bg-white border-ink/25 hover:border-ink'}`;
+  const chip = (active: boolean) => `min-h-11 px-4 rounded-full border whitespace-nowrap font-semibold ${active ? 'berry border-transparent' : 'glass border-ink/25 hover:border-ink'}`;
 
   // Sizes, flavours, toppings and extras are all a name and an amount
   const optionRows = (field: 'weights' | 'flavours' | 'toppings' | 'addOns', title: string, addLabel: string, placeholder: string) => {
@@ -758,11 +759,11 @@ export const AdminScreen: React.FC = () => {
   const ordersProblem = ordersError && loadProblem('Couldn’t load orders', ordersError, !!orders, fetchOrders, isLoadingOrders);
 
   return (
-    <div className="min-h-dvh bg-white lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
       {/* Phones: a bar at the top and tabs at the bottom. Computers: everything in the sidebar. */}
-      <header className="sticky top-0 z-30 lg:h-dvh bg-white lg:bg-blush flex lg:flex-col items-center lg:items-stretch px-4 lg:p-4 h-14 lg:gap-6">
-        <p className="flex-1 lg:flex-none lg:px-3 lg:pt-2"><span className="font-serif text-xl lg:text-2xl">CakeCampus</span> <span className="lg:block lg:text-sm text-muted">admin</span></p>
-        <nav aria-label="Admin" className="fixed lg:static bottom-0 inset-x-0 grid grid-cols-3 lg:grid-cols-1 lg:gap-1 bg-white border-t border-line lg:border-0 lg:bg-transparent pb-[env(safe-area-inset-bottom)] lg:pb-0">
+      <header className="sticky top-0 lg:top-4 z-30 m-2.5 mb-0 lg:m-4 lg:mr-0 rounded-[1.75rem] glass max-lg:backdrop-filter-none! max-lg:bg-white/90! lg:h-[calc(100dvh-2rem)] flex lg:flex-col items-center lg:items-stretch px-4 lg:p-4 h-14 lg:gap-6">
+        <p className="flex-1 lg:flex-none lg:px-3 lg:pt-2"><BrandLogo /> <span className="lg:block lg:text-sm lg:mt-1 text-muted">admin</span></p>
+        <nav aria-label="Admin" className="fixed lg:static max-lg:glass-bar bottom-[calc(0.625rem+env(safe-area-inset-bottom))] inset-x-2.5 rounded-[2rem] grid grid-cols-3 lg:grid-cols-1 lg:gap-1">
           {tabs.map(({ key, label, icon: Icon }) => (
             <button key={key} onClick={() => { setActiveTab(key); window.scrollTo(0, 0); }} aria-current={activeTab === key ? 'page' : undefined}
               className={`h-16 lg:h-12 lg:px-3 flex flex-col lg:flex-row items-center justify-center lg:justify-start gap-1 lg:gap-3 text-xs lg:text-base font-semibold lg:rounded-full lg:px-4! focus-visible:-outline-offset-2! ${activeTab === key ? 'text-berry lg:bg-cream' : 'text-muted hover:text-ink'}`}>
@@ -777,7 +778,7 @@ export const AdminScreen: React.FC = () => {
         </div>
         <details className="lg:hidden relative" onClick={e => { if ((e.target as HTMLElement).closest('[data-close]')) e.currentTarget.open = false; }}>
           <summary aria-label="More" className="w-11 h-11 -mr-3 flex items-center justify-center list-none [&::-webkit-details-marker]:hidden"><MoreVertical className="w-5 h-5" /></summary>
-          <div className="absolute right-0 top-full w-60 panel p-2 shadow-xl text-ink">
+          <div className="absolute right-0 top-full w-60 rounded-3xl bg-white/95 border border-line p-2 shadow-xl text-ink">
             <p className="px-3 py-2 text-sm text-muted truncate">{adminUser.email}</p>
             {actions.map(({ label, icon: Icon, onClick }) => <button key={label} data-close onClick={onClick} className="w-full h-11 px-3 rounded-xl flex items-center gap-3 hover:bg-blush"><Icon className="w-5 h-5 text-muted" />{label}</button>)}
           </div>
@@ -786,8 +787,8 @@ export const AdminScreen: React.FC = () => {
 
       <main className="w-full max-w-6xl p-4 sm:p-8 pb-28 lg:pb-10 space-y-4">
         <div className="flex items-center gap-2 min-h-12">
-          <h1 className="flex-1 font-serif text-3xl md:text-4xl">{tabs.find(t => t.key === activeTab)!.label}</h1>
-          <button onClick={() => { fetchOrders(); fetchCakes(true); fetchSettings(); }} disabled={isLoadingOrders} aria-label="Refresh" title="Refresh" className="icon-btn bg-white border border-ink/25"><RefreshCw className={`w-5 h-5 ${isLoadingOrders ? 'animate-spin' : ''}`} /></button>
+          <h1 className="title-glass mr-auto text-3xl md:text-4xl">{tabs.find(t => t.key === activeTab)!.label}</h1>
+          <button onClick={() => { fetchOrders(); fetchCakes(true); fetchSettings(); }} disabled={isLoadingOrders} aria-label="Refresh" title="Refresh" className="icon-btn glass border border-ink/25"><RefreshCw className={`w-5 h-5 ${isLoadingOrders ? 'animate-spin' : ''}`} /></button>
           {activeTab === 'cakes' && <button onClick={() => handleOpenEdit(blankItem(catalogFilter === 'biscuit' ? 'biscuit' : 'cake'))} className="btn-primary px-4!"><Plus className="w-5 h-5" />Add new item</button>}
         </div>
 
@@ -816,12 +817,12 @@ export const AdminScreen: React.FC = () => {
             <div className="flex flex-col sm:flex-row gap-2">
               {searchBox('Search order ID, name, roll number or phone', searchQuery, setSearchQuery)}
               <div className="flex gap-2">
-                <label className="flex-1 sm:w-64 flex items-center gap-2"><span className="text-sm font-semibold whitespace-nowrap">Pickup</span><input type="date" value={filterDate} onChange={(e) => setFilterDate(e.target.value)} className="field px-3!" /></label>
+                <label className="flex-1 sm:w-64 flex items-center gap-2"><span className="text-sm font-semibold whitespace-nowrap pl-1">Pickup</span><input type="date" value={filterDate} onChange={(e) => setFilterDate(e.target.value)} className="field px-3!" /></label>
                 {filterDate && <button onClick={() => setFilterDate('')} className="btn-line px-3!">Clear date</button>}
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-3 min-h-11">
+            <div className="panel px-4 flex items-center justify-between gap-3 min-h-11">
               <label className="flex items-center gap-2.5 min-h-11 px-1">
                 <input type="checkbox" className="w-5 h-5 accent-berry" disabled={!orders?.length || isDeletingOrders} checked={!!orders?.length && tickedOrders.length === orders.length} onChange={(e) => setSelectedOrderIds(e.target.checked ? orders!.map(o => o.orderId) : [])} />
                 Select all {orders?.length || 0}{hasMoreOrders && ' shown'}

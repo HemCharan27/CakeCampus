@@ -114,7 +114,7 @@ export const AddToCart: React.FC<{ item: CakeItem }> = ({ item }) => {
     <>
       <span ref={ref} onClick={() => keepFocus(ref.current)} className="contents">{qty > 0
         ? <Stepper qty={qty} label={item.name} onChange={change}  />
-        : <button type="button" onClick={() => setIsOpen(true)} aria-haspopup="dialog" aria-label={`Add ${item.name}`} className="h-11 min-w-24 px-5 rounded-full bg-berry text-white font-semibold hover:bg-berry-deep">Add</button>}</span>
+        : <button type="button" onClick={() => setIsOpen(true)} aria-haspopup="dialog" aria-label={`Add ${item.name}`} className="h-11 min-w-24 px-5 rounded-full berry font-semibold hover:bg-berry-deep">Add</button>}</span>
       {isOpen && <SizeSheet item={item} onClose={() => { setIsOpen(false); keepFocus(ref.current); }} />}
     </>
   );
