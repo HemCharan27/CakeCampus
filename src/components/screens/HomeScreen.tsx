@@ -1,12 +1,34 @@
-import React from 'react';
-import { useApp } from '../../context/AppContext';
+import React, { useState } from 'react';
+import { CHECKOUT_KEY, readStored, useApp, writeStored } from '../../context/AppContext';
 import { ChevronRight, PackageCheck } from 'lucide-react';
 import { CakeCard } from '../common/CakeCard';
 import { MenuStatus } from '../common/MenuStatus';
 import { CakeItem } from '../../types';
 import { DateTime } from 'luxon';
 import { useDeadline } from '../common/useDeadline';
+import { firstCharacters, MESSAGE_LENGTH } from './CheckoutScreen';
 import { STATUS_LABELS } from './OrderTrackScreen';
+
+/** Try a name on a cake. What is typed is kept with the checkout details, so it is already filled in there. */
+const NameOnCake: React.FC = () => {
+  const [message, setMessage] = useState<string>(() => readStored(CHECKOUT_KEY)?.form?.cakeMessage || '');
+  const change = (text: string) => {
+    setMessage(text);
+    const saved = readStored(CHECKOUT_KEY);
+    writeStored(CHECKOUT_KEY, { ...saved, form: { ...saved?.form, cakeMessage: text } });
+  };
+  const shown = message.trim() || 'Happy birthday, Meera';
+  return (
+    <section className="rounded-3xl bg-cream px-5 py-9 md:py-16 text-center">
+      <h2 className="font-semibold text-lg">Put their name on the cake</h2>
+      <p aria-hidden className={`font-serif text-berry leading-[1.05] my-6 md:my-9 min-h-[2.1em] flex items-center justify-center text-balance wrap-anywhere ${shown.length > 24 ? 'text-4xl md:text-6xl' : 'text-5xl md:text-8xl'}`}>{shown}</p>
+      <label className="block max-w-md mx-auto"><span className="sr-only">Name or message for your cake</span>
+        <input type="text" value={message} onChange={e => change(firstCharacters(e.target.value))} placeholder="Type a name or message" className="field text-center rounded-full!" />
+      </label>
+      <p className="text-sm text-cocoa mt-3">{message.trim() ? 'We’ll fill this in for you at checkout.' : `Up to ${MESSAGE_LENGTH} characters.`}</p>
+    </section>
+  );
+};
 
 export const HomeScreen: React.FC = () => {
   const { setCurrentScreen, cakes: allCakes, selectedCollege, customerOrders, setTrackingOrderId, setCatalogSection, setSelectedCategory, setSearchQuery } = useApp();
@@ -85,6 +107,7 @@ export const HomeScreen: React.FC = () => {
         )}
 
         {shelf('Cakes', cakes, 'cakes')}
+        {cakes.length > 0 && <NameOnCake />}
         {shelf('Biscuits and cookies', biscuits, 'biscuits')}
 
         <section className="rounded-3xl bg-blush px-5 py-7 md:p-12">

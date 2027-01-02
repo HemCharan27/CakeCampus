@@ -32,6 +32,7 @@ interface AppContextType {
   updateCartQty: (id: string, newQty: number) => void;
   removeFromCart: (id: string) => void;
   clearCart: () => void;
+  restoreCart: (items: CartItem[]) => void; // puts back what was just removed
   itemsTotal: number;
   orderCharge: number; // the charge for one order, also while the cart is empty
   deliveryCharge: number;
@@ -523,6 +524,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateCartQty,
         removeFromCart,
         clearCart,
+        restoreCart: items => saveCart(items),
         itemsTotal,
         orderCharge,
         deliveryCharge,

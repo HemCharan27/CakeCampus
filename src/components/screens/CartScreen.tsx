@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { MapPin, Plus, Trash2 } from 'lucide-react';
 import { PageHead } from '../common/PageHead';
@@ -15,18 +15,27 @@ export const LineChange: React.FC<{ item: CartItem }> = ({ item }) =>
       : null;
 
 export const CartScreen: React.FC = () => {
-  const { cart, updateCartQty, removeFromCart, clearCart, itemsTotal, deliveryCharge, grandTotal, setCurrentScreen, selectedCollege, fetchCakes, payments, fetchConfig } = useApp();
+  const { cart, updateCartQty, removeFromCart, clearCart, restoreCart, itemsTotal, deliveryCharge, grandTotal, setCurrentScreen, selectedCollege, fetchCakes, payments, fetchConfig } = useApp();
   useEffect(() => { fetchCakes(); fetchConfig(); }, []); // so prices and availability are today’s
   const isBlocked = cart.some(item => item.unavailable);
+  // One step back, for a slip of the thumb. Any other change to the cart ends the offer.
+  const [undo, setUndo] = useState<{ text: string; cart: CartItem[] } | null>(null);
+  const remove = (item: CartItem) => { setUndo({ text: `${item.cakeName} removed`, cart }); removeFromCart(item.id); };
+  const undoBar = <div role="status">{undo && (
+    <p className="mb-5 pl-5 pr-2 py-1 min-h-14 rounded-2xl bg-cream flex items-center justify-between gap-3 text-left">
+      {undo.text}<button onClick={() => { restoreCart(undo.cart); setUndo(null); }} className="min-h-11 px-3 font-bold text-berry">Undo</button>
+    </p>
+  )}</div>;
   const head = <PageHead title="Your cart" onBack={() => setCurrentScreen('catalog')} backLabel="Back to the menu">
-    {cart.length > 0 && <button onClick={() => { clearCart(); keepFocus(null); }} className="min-h-11 px-2 -mr-2 font-semibold text-muted hover:text-ink">Clear cart</button>}
+    {cart.length > 0 && <button onClick={() => { setUndo({ text: 'Cart cleared', cart }); clearCart(); keepFocus(null); }} className="min-h-11 px-2 -mr-2 font-semibold text-muted hover:text-ink">Clear cart</button>}
   </PageHead>;
 
   if (cart.length === 0) {
     return (
       <>
         {head}
-        <div className="page py-20! text-center space-y-4">
+        <div className="max-w-md mx-auto px-5 pt-2">{undoBar}</div>
+        <div className="page py-16! text-center space-y-4">
           <p className="font-serif text-3xl">Your cart is empty</p>
           <p className="text-muted">{orderDeadline().text}.</p>
           <button onClick={() => setCurrentScreen('catalog')} className="btn-primary">See the menu</button>
@@ -40,6 +49,7 @@ export const CartScreen: React.FC = () => {
       {head}
       <div className="max-w-7xl mx-auto px-5 sm:px-8 pt-2 pb-32 md:py-10 grid grid-cols-1 md:grid-cols-[1fr_20rem] lg:grid-cols-[1fr_24rem] gap-5 md:gap-14 items-start">
         <section>
+          {undoBar}
           <ul className="divide-y divide-line">
             {cart.map(item => (
               <li key={item.id} onClick={e => keepFocus(e.currentTarget)} className="py-5 first:pt-0 flex flex-wrap gap-4">
@@ -50,8 +60,8 @@ export const CartScreen: React.FC = () => {
                   {!item.unavailable && <p className="font-bold text-lg mt-1">{formatPrice(item.lineTotal)}</p>}
                   <LineChange item={item} />
                   <div className="mt-2 flex flex-wrap items-center justify-between">
-                    {!item.unavailable && <Stepper qty={item.qty} label={item.cakeName} onChange={q => updateCartQty(item.id, q)} />}
-                    <button aria-label={`Remove ${item.cakeName}`} onClick={() => removeFromCart(item.id)} className="icon-btn ml-auto text-muted hover:text-berry"><Trash2 className="w-5 h-5" /></button>
+                    {!item.unavailable && <Stepper qty={item.qty} label={item.cakeName} onChange={q => { if (q < 1) return remove(item); setUndo(null); updateCartQty(item.id, q); }} />}
+                    <button aria-label={`Remove ${item.cakeName}`} onClick={() => remove(item)} className="icon-btn ml-auto text-muted hover:text-berry"><Trash2 className="w-5 h-5" /></button>
                   </div>
                   {item.qty === MAX_QTY && !item.unavailable && <p className="text-sm text-muted mt-1">{MAX_QTY} is the most you can order of one item.</p>}
                 </div>

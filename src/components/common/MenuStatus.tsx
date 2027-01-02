@@ -5,7 +5,16 @@ import { useApp } from '../../context/AppContext';
 export const MenuStatus: React.FC = () => {
   const { isLoadingCakes, fetchCakes } = useApp();
   return isLoadingCakes ? (
-    <p role="status" className="py-16 text-center text-muted">Loading the menu…</p>
+    <div role="status" className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-9">
+      <span className="sr-only">Loading the menu…</span>
+      {[1, 2, 3].map(i => (
+        <div key={i} className="animate-pulse">
+          <div className="aspect-5/4 rounded-3xl bg-cream" />
+          <div className="h-6 w-2/3 rounded-full bg-cream mt-4" />
+          <div className="h-5 w-1/4 rounded-full bg-cream mt-3" />
+        </div>
+      ))}
+    </div>
   ) : (
     <div role="alert" className="py-14 text-center space-y-4">
       <p className="text-xl font-bold">We couldn’t load the menu</p>
