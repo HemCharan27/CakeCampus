@@ -143,7 +143,7 @@ export const CakeDetailScreen: React.FC = () => {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-16 items-start">
         <div className="relative md:sticky md:top-28 space-y-3">
           <div className="aspect-square md:rounded-3xl overflow-hidden bg-blush">
-            <img src={selectedCake.images[activeImageIndex] || selectedCake.images[0]} alt={selectedCake.name} className="w-full h-full object-cover" />
+            <img style={{ viewTransitionName: 'cake-photo' }} src={selectedCake.images[activeImageIndex] || selectedCake.images[0]} alt={selectedCake.name} className="w-full h-full object-cover" />
           </div>
           <div className="md:hidden absolute top-3 inset-x-3 flex justify-between">
             <button onClick={() => setCurrentScreen('catalog')} aria-label="Back to the menu" className="icon-btn bg-white shadow-md"><ArrowLeft className="w-5 h-5" /></button>

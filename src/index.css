@@ -30,7 +30,8 @@
   html { color-scheme: light; scroll-padding: 5rem 0 9.5rem; }
   @media (min-width: 48rem) { html { scroll-padding: 6rem 0 1.5rem; } }
   @media (max-height: 30rem) { html { scroll-padding: 1rem 0; } }
-  body { background: #fff; color: var(--color-ink); }
+  body { background: #fff; color: var(--color-ink); caret-color: var(--color-berry); font-variant-numeric: tabular-nums; }
+  ::selection { background: var(--color-cream); }
   html:has(dialog[open]) { overflow: hidden; }
   h1, h2, h3 { text-wrap: balance; }
   fieldset { min-width: 0; }
@@ -65,6 +66,13 @@
 /* 16px stops iPhones zooming in when a field is tapped */
 input, select, textarea { font-size: 1rem; }
 
+/* The cart total gives a small nudge when it changes */
+.bump { display: inline-block; animation: bump 0.3s ease-out; }
+@keyframes bump { 40% { transform: scale(1.12); } }
+
+/* A cake's photo grows from the menu into its own page, see CakeCard */
+::view-transition-group(cake-photo) { animation-duration: 0.35s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+
 @keyframes sheetIn { from { transform: translateY(40px); opacity: 0; } }
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
@@ -72,5 +80,5 @@ input, select, textarea { font-size: 1rem; }
 input[type=search]::-webkit-search-cancel-button { filter: grayscale(1) brightness(.4); }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }

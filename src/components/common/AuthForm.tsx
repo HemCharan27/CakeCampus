@@ -28,6 +28,7 @@ export const AuthForm: React.FC<{ initialMode: 'login' | 'register'; onDone?: ()
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [rollNumber, setRollNumber] = useState('');
@@ -118,7 +119,10 @@ export const AuthForm: React.FC<{ initialMode: 'login' | 'register'; onDone?: ()
           <input type="email" autoComplete="email" placeholder="you@college.edu" value={email} onChange={e => setEmail(e.target.value)} required maxLength={254} className="field" />
         </label>
         <label className="block space-y-1.5"><span className="font-medium">Password{mode === 'register' && <span className="font-normal text-muted"> (at least 8 characters)</span>}</span>
-          <input type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={e => setPassword(e.target.value)} required maxLength={128} className="field" />
+          <input type={showPassword ? 'text' : 'password'} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={e => setPassword(e.target.value)} required maxLength={128} className="field" />
+        </label>
+        <label className="flex items-center gap-2.5 min-h-11 -mt-2">
+          <input type="checkbox" checked={showPassword} onChange={e => setShowPassword(e.target.checked)} className="w-5 h-5 accent-berry" />Show password
         </label>
         <button type="submit" disabled={isLoading} className="btn-primary w-full min-h-14!">
           {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}

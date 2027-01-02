@@ -7,9 +7,9 @@ import { OrderingPaused, TestPaymentNote } from '../common/PaymentNotes';
 import { LineChange } from './CartScreen';
 import { api, CHARGE_LABEL, formatPrice, normalizePhone, orderDeadline, SUPPORT } from '../../config';
 
-const MESSAGE_LENGTH = 45;
+export const MESSAGE_LENGTH = 45;
 // Counted as people see them, like the server does, so a joined emoji is one character and is never cut in half
-const firstCharacters = (text: string) => Array.from(new Intl.Segmenter().segment(text), s => s.segment).slice(0, MESSAGE_LENGTH).join('');
+export const firstCharacters = (text: string) => Array.from(new Intl.Segmenter().segment(text), s => s.segment).slice(0, MESSAGE_LENGTH).join('');
 
 /** An error that scrolls itself into view, so it is seen wherever the customer is on the page */
 const ErrorNote: React.FC<{ children: string }> = ({ children }) => {
