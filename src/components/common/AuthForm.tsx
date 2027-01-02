@@ -79,9 +79,9 @@ export const AuthForm: React.FC<{ initialMode: 'login' | 'register'; onDone?: ()
 
   return (
     <>
-      <div role="group" aria-label="New or returning" className="grid grid-cols-2 p-1 rounded-full bg-cream">
+      <div role="group" aria-label="New or returning" className="grid grid-cols-2 p-1 rounded-full bg-black/30">
         {([['register', 'New account'], ['login', 'Sign in']] as const).map(([m, label]) => (
-          <button key={m} type="button" onClick={() => { setMode(m); setErrorMessage(''); }} aria-pressed={mode === m} className={`min-h-11 rounded-full font-semibold ${mode === m ? 'bg-white text-berry shadow-sm' : 'text-cocoa'}`}>{label}</button>
+          <button key={m} type="button" onClick={() => { setMode(m); setErrorMessage(''); }} aria-pressed={mode === m} className={`min-h-11 rounded-full font-semibold ${mode === m ? 'bg-cream text-ink' : 'text-muted'}`}>{label}</button>
         ))}
       </div>
 
@@ -122,7 +122,7 @@ export const AuthForm: React.FC<{ initialMode: 'login' | 'register'; onDone?: ()
           <input type={showPassword ? 'text' : 'password'} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={e => setPassword(e.target.value)} required maxLength={128} className="field" />
         </label>
         <label className="flex items-center gap-2.5 min-h-11 -mt-2">
-          <input type="checkbox" checked={showPassword} onChange={e => setShowPassword(e.target.checked)} className="w-5 h-5 accent-berry" />Show password
+          <input type="checkbox" checked={showPassword} onChange={e => setShowPassword(e.target.checked)} className="w-5 h-5 accent-gold" />Show password
         </label>
         <button type="submit" disabled={isLoading} className="btn-primary w-full min-h-14!">
           {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}

@@ -1,7 +1,7 @@
 import React from 'react';
 import { useApp } from '../../context/AppContext';
 
-const amber = 'p-4 rounded-2xl bg-amber-50 text-amber-950';
+const amber = 'p-4 rounded-2xl bg-warn text-warn-ink';
 
 /** Shown while Razorpay's test keys are in use, or on an order that was paid with them */
 export const TestPaymentNote: React.FC<{ show?: boolean }> = ({ show }) => {

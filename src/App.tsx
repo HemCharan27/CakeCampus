@@ -1,5 +1,6 @@
 import React from 'react';
 import { AppProvider, useApp } from './context/AppContext';
+import { useTilt } from './components/common/useTilt';
 import { Header } from './components/Header';
 import { BottomNav } from './components/BottomNav';
 import { Footer } from './components/Footer';
@@ -35,6 +36,8 @@ const AppContent: React.FC = () => {
     authModalMode
   } = useApp();
 
+  useTilt();
+
   // Scroll to top on every screen change
   React.useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
@@ -57,14 +60,14 @@ const AppContent: React.FC = () => {
 
   if (currentScreen === 'admin') {
     return (
-      <div className="min-h-screen bg-white text-ink flex flex-col font-sans">
+      <div className="min-h-screen text-ink flex flex-col font-sans">
         <AdminScreen />
       </div>
     );
   }
 
   if (currentScreen === 'policies' && !customerToken && !customerUser) {
-    return <main className="min-h-screen bg-white text-ink font-sans"><PoliciesScreen /></main>;
+    return <main className="min-h-screen text-ink font-sans"><PoliciesScreen /></main>;
   }
 
   if (isSignedOut) {
@@ -88,7 +91,7 @@ const AppContent: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-white text-ink flex flex-col font-sans">
+    <div className="min-h-screen text-ink flex flex-col font-sans">
       <Header />
       <main key={currentScreen} className="flex-1">
         {renderScreen()}

@@ -6,7 +6,7 @@ import { PageHead } from '../common/PageHead';
 /** Also opens without an account: payment companies and new customers read it before signing up */
 export const PoliciesScreen: React.FC = () => {
   const { setCurrentScreen, selectedCollege, orderCharge, customerToken } = useApp();
-  const link = 'text-berry font-semibold underline underline-offset-4 wrap-anywhere';
+  const link = 'text-gold font-semibold underline underline-offset-4 wrap-anywhere';
   const contact = <>call <a className={`${link} whitespace-nowrap`} href={`tel:${SUPPORT.phone.replace(/\s/g, '')}`}>{SUPPORT.phone}</a> or email <a className={link} href={`mailto:${SUPPORT.email}`}>{SUPPORT.email}</a></>;
 
   const sections: [string, React.ReactNode[]][] = [
@@ -37,10 +37,10 @@ export const PoliciesScreen: React.FC = () => {
   return (
     <>
       <PageHead title="Refunds and policies" onBack={() => setCurrentScreen('home')} backLabel={customerToken ? 'Back to home' : 'Back to sign in'} />
-      <div className="page pb-40! md:pb-12!">
-        <div className="max-w-2xl space-y-9">
+      <div className="page px-2.5! sm:px-8! pt-2! pb-40! md:pb-12!">
+        <div className="grid lg:grid-cols-2 gap-4 md:gap-6 items-start">
           {sections.map(([title, lines]) => (
-            <section key={title} className="space-y-3">
+            <section key={title} className="panel tilt p-5 md:p-8 space-y-3">
               <h2 className="font-serif text-2xl md:text-3xl">{title}</h2>
               {lines.map((line, i) => <p key={i}>{line}</p>)}
             </section>

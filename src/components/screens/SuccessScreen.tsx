@@ -20,7 +20,7 @@ export const SuccessScreen: React.FC = () => {
 
   if (!lastCreatedOrder) {
     return (
-      <div className="page text-center space-y-6">
+      <div className="panel max-w-xl mx-2.5 sm:mx-auto my-6 py-14 px-5 text-center space-y-6">
         <p className="text-xl font-bold">No recent order found</p>
         <button onClick={() => setCurrentScreen('home')} className="btn-primary">Back to home</button>
       </div>
@@ -41,8 +41,8 @@ export const SuccessScreen: React.FC = () => {
   const isPaid = lastCreatedOrder.status === 'PAID_VERIFIED';
 
   return (
-    <div className="max-w-xl mx-auto px-5 pt-10 pb-28 md:pb-12 space-y-5">
-      <div className="text-center">
+    <div className="max-w-xl mx-auto px-2.5 sm:px-5 pt-4 md:pt-8 pb-40 md:pb-12 space-y-4">
+      <div className="panel tilt px-5 py-8 text-center">
         <span className="mx-auto w-16 h-16 rounded-full bg-emerald-700 text-white flex items-center justify-center"><Check className="w-9 h-9" strokeWidth={3} /></span>
         <h1 className="font-serif text-4xl md:text-5xl leading-tight mt-5">{isPaid ? 'Order confirmed' : 'Your order is in'}</h1>
         <p className="text-muted mt-2">{isPaid
@@ -50,22 +50,22 @@ export const SuccessScreen: React.FC = () => {
           : 'We’re checking your payment and will confirm your order soon.'}</p>
       </div>
       <TestPaymentNote show={Boolean(lastCreatedOrder.payment?.test)} />
-      {lastCreatedOrder.payment?.late && <p className="p-4 rounded-2xl bg-amber-50 text-amber-950"><strong>Your payment reached us after the 6 PM cutoff.</strong> Call us on <a href={`tel:${SUPPORT.phone.replace(/\s/g, '')}`} className="font-semibold underline underline-offset-4">{SUPPORT.phone}</a> to check your pickup day.</p>}
+      {lastCreatedOrder.payment?.late && <p className="p-4 rounded-2xl bg-warn text-warn-ink"><strong>Your payment reached us after the 6 PM cutoff.</strong> Call us on <a href={`tel:${SUPPORT.phone.replace(/\s/g, '')}`} className="font-semibold underline underline-offset-4">{SUPPORT.phone}</a> to check your pickup day.</p>}
 
-      <section className="rounded-3xl bg-cream p-6 space-y-4">
+      <section className="panel tilt p-6 space-y-4">
         <div className="flex items-center justify-between gap-3">
-          <p><span className="block text-sm text-cocoa">Order ID</span><span className="font-serif text-3xl">{lastCreatedOrder.orderId}</span></p>
-          <button onClick={copyOrderId} className="min-h-11 px-4 rounded-full bg-white font-semibold inline-flex items-center gap-2 hover:bg-blush">
+          <p><span className="block text-sm text-muted">Order ID</span><span className="font-serif text-3xl">{lastCreatedOrder.orderId}</span></p>
+          <button onClick={copyOrderId} className="min-h-11 px-4 rounded-full glass font-semibold inline-flex items-center gap-2">
             {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}{copied ? 'Copied' : 'Copy'}
           </button>
         </div>
-        <p className="flex gap-3"><CalendarDays className="w-5 h-5 shrink-0 mt-0.5" /><span>{pickupDate}<span className="block text-sm text-cocoa">{SUPPORT.pickupHours}</span></span></p>
-        <p className="flex gap-3"><MapPin className="w-5 h-5 shrink-0 mt-0.5" /><span>{lastCreatedOrder.pickupPoint || 'CakeCampus Point'}<span className="block text-sm text-cocoa">{lastCreatedOrder.college}</span></span></p>
-        {lastCreatedOrder.cakeMessage && <p className="flex gap-3"><MessageSquareText className="w-5 h-5 shrink-0 mt-0.5" /><span className="min-w-0 wrap-anywhere">{lastCreatedOrder.cakeMessage}<span className="block text-sm text-cocoa">Your message on the cake</span></span></p>}
-        <p className="border-t border-berry/15 pt-3 text-sm text-cocoa">Bring your order ID or roll number ({lastCreatedOrder.customer.rollNumber}) to the counter.</p>
+        <p className="flex gap-3"><CalendarDays className="w-5 h-5 shrink-0 mt-0.5" /><span>{pickupDate}<span className="block text-sm text-muted">{SUPPORT.pickupHours}</span></span></p>
+        <p className="flex gap-3"><MapPin className="w-5 h-5 shrink-0 mt-0.5" /><span>{lastCreatedOrder.pickupPoint || 'CakeCampus Point'}<span className="block text-sm text-muted">{lastCreatedOrder.college}</span></span></p>
+        {lastCreatedOrder.cakeMessage && <p className="flex gap-3"><MessageSquareText className="w-5 h-5 shrink-0 mt-0.5" /><span className="min-w-0 wrap-anywhere">{lastCreatedOrder.cakeMessage}<span className="block text-sm text-muted">Your message on the cake</span></span></p>}
+        <p className="border-t border-line pt-3 text-sm text-muted">Bring your order ID or roll number ({lastCreatedOrder.customer.rollNumber}) to the counter.</p>
       </section>
 
-      <section>
+      <section className="panel p-6">
         <h2 className="font-serif text-2xl">What you ordered</h2>
         <ul className="divide-y divide-line">
           {lastCreatedOrder.items.map((item, idx) => (

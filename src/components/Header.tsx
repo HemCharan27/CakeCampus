@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { ShoppingBag, LogOut, PackageCheck, Info, MessageSquare, Shield, Search } from 'lucide-react';
 import { ScreenType } from '../types';
+import { BrandLogo } from './common/BrandLogo';
 import { useDeadline } from './common/useDeadline';
 
 const NAV: [ScreenType, string][] = [['catalog', 'Menu'], ['track', 'My orders'], ['contact', 'Help']];
@@ -24,10 +25,10 @@ export const Header: React.FC = () => {
   const isShopping = currentScreen === 'home' || currentScreen === 'catalog';
 
   return (
-    <header className={`${isShopping ? '' : 'hidden md:block'} sticky short:static top-0 z-40 bg-white border-b border-line`}>
-      <div className="max-w-7xl mx-auto px-5 sm:px-8 min-h-16 md:min-h-20 flex flex-wrap items-center gap-2 md:gap-4">
-        <button onClick={() => setCurrentScreen('home')} className="font-serif text-2xl md:text-3xl min-h-11">CakeCampus</button>
-        <p className="hidden lg:block ml-4 text-sm leading-snug">
+    <header className={`${isShopping ? '' : 'hidden md:block'} sticky short:static top-0 z-40 p-2.5 md:px-8 md:pt-4 pointer-events-none`}>
+      <div className="glass-bar pointer-events-auto max-w-7xl mx-auto rounded-2xl pl-3 pr-2 md:px-4 min-h-15 md:min-h-18 flex flex-wrap items-center gap-2 md:gap-4">
+        <button onClick={() => setCurrentScreen('home')} className="min-h-11"><BrandLogo /></button>
+        <p className="hidden lg:block ml-3 text-sm leading-snug">
           <span className="block font-semibold">Pickup {pickupDay}, {timeLeft} left to order</span>
           <span className="block text-muted">{selectedCollege.pickupPoint}, {selectedCollege.code}</span>
         </p>
@@ -35,7 +36,7 @@ export const Header: React.FC = () => {
         <nav aria-label="Pages" className="hidden md:flex items-center gap-2 ml-auto">
           {NAV.map(([screen, label]) => (
             <button key={screen} onClick={() => setCurrentScreen(screen)} aria-current={currentScreen === screen ? 'page' : undefined}
-              className={`min-h-11 px-3 font-medium whitespace-nowrap hover:text-berry ${currentScreen === screen ? 'text-berry' : ''}`}>{label}</button>
+              className={`min-h-11 px-3 font-medium whitespace-nowrap hover:text-gold ${currentScreen === screen ? 'text-gold' : ''}`}>{label}</button>
           ))}
         </nav>
 
@@ -43,12 +44,12 @@ export const Header: React.FC = () => {
 
         {customerUser ? (
           <div className={`relative ${currentScreen === 'home' ? '' : 'ml-auto'} md:ml-0`} onMouseLeave={() => setIsMenuOpen(false)} onKeyDown={e => e.key === 'Escape' && setIsMenuOpen(false)}>
-            <button onClick={() => setIsMenuOpen(!isMenuOpen)} aria-expanded={isMenuOpen} aria-label="Your account" className="w-11 h-11 rounded-full bg-cream text-berry font-bold overflow-hidden flex items-center justify-center">
+            <button onClick={() => setIsMenuOpen(!isMenuOpen)} aria-expanded={isMenuOpen} aria-label="Your account" className="w-11 h-11 rounded-full bg-cream text-gold font-bold overflow-hidden flex items-center justify-center">
               {customerUser.avatarUrl ? <img src={customerUser.avatarUrl} alt="" className="w-full h-full object-cover" /> : customerUser.name.charAt(0).toUpperCase()}
             </button>
             {isMenuOpen && (
               <div className="absolute right-0 top-full pt-2 w-72 z-50 text-ink">
-                <div className="panel p-2 shadow-xl">
+                <div className="rounded-3xl bg-bark border border-line p-2 shadow-xl">
                   <div className="px-3 py-2.5 mb-1 border-b border-line">
                     <p className="font-semibold truncate">{customerUser.name}</p>
                     <p className="text-sm text-muted truncate">{customerUser.email}</p>
@@ -68,7 +69,7 @@ export const Header: React.FC = () => {
         )}
 
         {/* Phones use CartBar and BottomNav */}
-        <button onClick={() => setCurrentScreen('cart')} className="hidden md:inline-flex items-center gap-2 h-12 px-5 rounded-full bg-berry text-white font-semibold whitespace-nowrap hover:bg-berry-deep">
+        <button onClick={() => setCurrentScreen('cart')} className="hidden md:inline-flex items-center gap-2 h-12 px-5 rounded-xl berry hover:brightness-90 font-semibold whitespace-nowrap">
           <ShoppingBag className="w-5 h-5" />{cart.length ? formatPrice(itemsTotal) : 'Cart'}{cart.length > 0 && <span className="sr-only"> in your cart</span>}
         </button>
       </div>

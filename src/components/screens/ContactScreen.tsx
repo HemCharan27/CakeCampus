@@ -22,27 +22,27 @@ export const ContactScreen: React.FC = () => {
   ];
 
   const contact = (Icon: any, title: string, text?: string) => <>
-    <Icon className="w-6 h-6 text-berry shrink-0" />
+    <Icon className="w-6 h-6 text-gold shrink-0" />
     <span className="min-w-0"><span className="block font-semibold wrap-anywhere">{title}</span><span className="block text-sm text-muted">{text}</span></span>
   </>;
-  const card = 'rounded-3xl bg-blush p-5 flex items-center gap-3.5';
+  const card = 'panel tilt p-5 flex items-center gap-3.5';
 
   return (
     <>
       <PageHead title="Help and contact" onBack={() => setCurrentScreen('home')} backLabel="Back to home" />
-      <div className="page pb-40! md:pb-12! grid md:grid-cols-[20rem_1fr] gap-6 md:gap-16 items-start">
+      <div className="page px-2.5! sm:px-8! pt-2! pb-40! md:pb-12! grid md:grid-cols-[22rem_1fr] gap-4 md:gap-8 items-start">
         <div className="grid gap-3">
-          <a href={`tel:${SUPPORT.phone.replace(/\s/g, '')}`} className={`${card} hover:bg-cream`}>{contact(Phone, `Call ${SUPPORT.phone}`, SUPPORT.pickupHours)}</a>
-          <a href={`mailto:${SUPPORT.email}`} className={`${card} hover:bg-cream`}>{contact(Mail, SUPPORT.email, 'For questions and larger orders')}</a>
+          <a href={`tel:${SUPPORT.phone.replace(/\s/g, '')}`} className={card}>{contact(Phone, `Call ${SUPPORT.phone}`, SUPPORT.pickupHours)}</a>
+          <a href={`mailto:${SUPPORT.email}`} className={card}>{contact(Mail, SUPPORT.email, 'For questions and larger orders')}</a>
           <p className={card}>{contact(MapPin, pickupPoint, selectedCollege.name)}</p>
         </div>
 
-        <section>
+        <section className="panel p-5 md:p-9">
           <h2 className="font-serif text-3xl mb-2">Common questions</h2>
           {faqs.map(([q, a]) => (
             <details key={q} className="group border-b border-line">
               <summary className="flex items-center justify-between gap-4 min-h-16 py-3 font-semibold list-none [&::-webkit-details-marker]:hidden">
-                {q}<Plus className="w-5 h-5 shrink-0 text-berry group-open:rotate-45 transition-transform" />
+                {q}<Plus className="w-5 h-5 shrink-0 text-gold group-open:rotate-45 transition-transform" />
               </summary>
               <p className="pb-4 pr-9 text-muted">{a}</p>
             </details>

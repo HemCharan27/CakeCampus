@@ -34,10 +34,10 @@ const loadRazorpay = () => razorpayScript ??= new Promise<void>((resolve, reject
   document.body.append(script);
 });
 
-const warning = 'p-4 rounded-2xl bg-amber-50 text-amber-950';
+const warning = 'p-4 rounded-2xl bg-warn text-warn-ink';
 const callUs = <a href={`tel:${SUPPORT.phone.replace(/\s/g, '')}`} className="font-semibold underline underline-offset-4 whitespace-nowrap">{SUPPORT.phone}</a>;
 // Opens beside this page, so nothing typed here is lost
-const refundLine = <p className="text-sm text-muted text-center mt-2">Cancel before 6 PM the day before pickup for a <a href="/policies" target="_blank" className="font-semibold text-berry underline underline-offset-4">full refund</a>.</p>;
+const refundLine = <p className="text-sm text-muted text-center mt-2">Cancel before 6 PM the day before pickup for a <a href="/policies" target="_blank" className="font-semibold text-gold underline underline-offset-4">full refund</a>.</p>;
 // Large text makes these buttons grow instead of spilling
 const payButton = 'btn-primary w-full min-h-14! px-[24px]! py-2 flex-wrap';
 
@@ -161,12 +161,12 @@ const DetailsStep: React.FC = () => {
     <div className="min-h-dvh md:min-h-0">
       <PageHead title="Checkout" onBack={() => setCurrentScreen('cart')} backLabel="Back to cart" />
 
-      <div className="max-w-7xl mx-auto px-5 sm:px-8 pt-2 pb-48 md:py-10 space-y-5">
+      <div className="max-w-7xl mx-auto px-2.5 sm:px-8 pt-2 pb-48 md:py-6 space-y-5">
         <TestPaymentNote />
         {errorMessage && <ErrorNote>{errorMessage}</ErrorNote>}
 
-        <form onSubmit={handlePlaceOrder} className="grid grid-cols-1 md:grid-cols-[1fr_20rem] lg:grid-cols-[1fr_24rem] gap-8 md:gap-14 items-start">
-          <div className="space-y-9 min-w-0">
+        <form onSubmit={handlePlaceOrder} className="grid grid-cols-1 md:grid-cols-[1fr_20rem] lg:grid-cols-[1fr_24rem] gap-4 md:gap-8 items-start">
+          <div className="space-y-4 md:space-y-6 min-w-0 *:rounded-[1.25rem] *:glass *:p-5 md:*:p-7">
             <section>
               <h2 className="font-serif text-2xl md:text-3xl">When will you collect it?</h2>
               <p className="text-sm text-muted mb-3">Orders close at 6 PM the day before.</p>
@@ -177,7 +177,7 @@ const DetailsStep: React.FC = () => {
                   const active = pickupDate === value;
                   return (
                     <button key={value} type="button" onClick={() => change({ pickupDate: value, closedDate: '' })} aria-pressed={active}
-                      className={`w-18 h-18 shrink-0 rounded-2xl border-2 ${active ? 'bg-berry border-berry text-white' : 'border-ink/20 hover:border-ink'}`}>
+                      className={`w-18 h-18 shrink-0 rounded-2xl border-2 ${active ? 'bg-berry border-gold text-white' : 'border-ink/20 hover:border-ink'}`}>
                       <span className="block text-sm">{day.toFormat('ccc')}</span><span className="block font-bold">{day.toFormat('d LLL')}</span>
                     </button>
                   );
@@ -187,7 +187,7 @@ const DetailsStep: React.FC = () => {
                 <input id="pickup-date-input" type="date" min={earliestPickup} max={latestPickup} value={pickupDate} onChange={(e) => change({ pickupDate: e.target.value, closedDate: '' })} required className="field" />
               </label>
               <p className="flex gap-3 border-t border-line mt-4 pt-3">
-                <MapPin className="w-5 h-5 text-berry shrink-0 mt-0.5" />
+                <MapPin className="w-5 h-5 text-gold shrink-0 mt-0.5" />
                 <span><span className="font-semibold">{selectedCollege.pickupPoint}</span><span className="block text-sm text-muted">{selectedCollege.name}</span></span>
               </p>
             </section>
@@ -203,7 +203,7 @@ const DetailsStep: React.FC = () => {
               <div className="flex flex-wrap items-baseline justify-between gap-x-4">
                 <h2 className="font-serif text-2xl md:text-3xl">Your details</h2>
                 {!customerUser && (
-                  <button type="button" onClick={() => { setAuthModalMode('google'); setIsAuthModalOpen(true); }} className="min-h-11 font-semibold text-berry">Sign in to fill these in</button>
+                  <button type="button" onClick={() => { setAuthModalMode('google'); setIsAuthModalOpen(true); }} className="min-h-11 font-semibold text-gold">Sign in to fill these in</button>
                 )}
               </div>
               <div className="grid sm:grid-cols-2 gap-4">
@@ -224,7 +224,7 @@ const DetailsStep: React.FC = () => {
             </section>
           </div>
 
-          <div className="rounded-3xl bg-blush p-5 md:p-7 space-y-5 md:sticky md:top-28">
+          <div className="panel p-5 md:p-7 space-y-5 md:sticky md:top-28">
             <section>
               <h2 className="font-serif text-2xl mb-3">Your order</h2>
               <ul className="space-y-2.5">
@@ -234,11 +234,11 @@ const DetailsStep: React.FC = () => {
                     {!item.unavailable && <span>{formatPrice(item.lineTotal)}</span>}
                   </li>
                 ))}
-                <li className="flex justify-between text-muted border-t border-berry/15 pt-2.5"><span>{CHARGE_LABEL}</span><span>{formatPrice(deliveryCharge)}</span></li>
+                <li className="flex justify-between text-muted border-t border-line pt-2.5"><span>{CHARGE_LABEL}</span><span>{formatPrice(deliveryCharge)}</span></li>
                 <li className="flex justify-between font-bold text-lg"><span>Total</span><span>{formatPrice(grandTotal)}</span></li>
               </ul>
             </section>
-            {isBlocked && <button type="button" onClick={() => setCurrentScreen('cart')} className="min-h-11 font-semibold text-berry">Change your cart</button>}
+            {isBlocked && <button type="button" onClick={() => setCurrentScreen('cart')} className="min-h-11 font-semibold text-gold">Change your cart</button>}
             <div className="action-bar">
               <button type="submit" disabled={isLoading || isBlocked} className={payButton}>
                 {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}{isLoading ? 'Opening payment…' : `Pay ${formatPrice(grandTotal)}`}
@@ -381,8 +381,8 @@ const PaymentStep: React.FC<{ orderId: string }> = ({ orderId }) => {
     return (
       <>
         {head}
-        {!loadError ? <p role="status" className="py-14 px-5 text-center text-muted">Opening the payment page for order {orderId}…</p> : (
-          <div role="alert" className="max-w-xl mx-auto py-14 px-5 text-center space-y-4">
+        {!loadError ? <p role="status" className="panel max-w-xl mx-2.5 sm:mx-auto mt-4 py-14 px-5 text-center text-muted">Opening the payment page for order {orderId}…</p> : (
+          <div role="alert" className="panel max-w-xl mx-2.5 sm:mx-auto mt-4 py-14 px-5 text-center space-y-4">
             <p className="text-xl font-bold">Order {orderId}</p>
             <p>{loadError.message}</p>
             {!loadError.canRetry && <p>Call {callUs} if you need help.</p>}
@@ -400,7 +400,7 @@ const PaymentStep: React.FC<{ orderId: string }> = ({ orderId }) => {
   return (
     <>
       {head}
-      <div className="max-w-xl mx-auto px-5 sm:px-8 pt-2 pb-40 md:py-10 space-y-5">
+      <div className="max-w-xl mx-auto px-2.5 sm:px-8 pt-2 pb-40 md:py-6 space-y-5">
         <TestPaymentNote show={test} />
         {shownTotal !== undefined && shownTotal !== totalAmount && (
           <p className={warning}><strong>The total is {formatPrice(totalAmount)}, not {formatPrice(shownTotal)}.</strong> A price changed while you were ordering.</p>
@@ -409,7 +409,7 @@ const PaymentStep: React.FC<{ orderId: string }> = ({ orderId }) => {
         <div className="panel p-6 space-y-5 text-center">
           {checking ? (
             <div role="status" className="space-y-3">
-              <Loader2 className="w-8 h-8 animate-spin text-berry mx-auto" />
+              <Loader2 className="w-8 h-8 animate-spin text-gold mx-auto" />
               <h2 className="font-serif text-3xl">Checking your payment…</h2>
               <p>{formatPrice(totalAmount)} for order {orderId}</p>
               <p className="text-muted">Please don’t pay again. This page updates by itself, and you can also leave it and look in My orders later.</p>

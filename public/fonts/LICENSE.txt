@@ -1,3 +1,5 @@
+Cookie: Copyright (c) 2011 by Ania Kruk (hello@aniakruk.com), with Reserved Font Name "Cookie". Same licence, below.
+
 Figtree (figtree-*.woff2) and Gloock (gloock-*.woff2) are used under the licence below.
 Copyright 2022 The Gloock Project Authors (https://github.com/duartp/gloock)
 Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree)

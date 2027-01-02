@@ -62,7 +62,7 @@ const SizeSheet: React.FC<{ item: CakeItem; onClose: () => void }> = ({ item, on
                 <span className="w-28 ml-auto flex justify-end">
                   {line
                     ? <Stepper qty={line.qty} label={`${item.name}, ${w.key}`} onChange={q => { setError(''); updateCartQty(line.id, q); }} />
-                    : <button type="button" onClick={() => add(w.key, w.price)} aria-label={`Add ${item.name}, ${w.key}`} className="w-full h-11 rounded-full border border-berry text-berry font-bold hover:bg-berry/8">Add</button>}
+                    : <button type="button" onClick={() => add(w.key, w.price)} aria-label={`Add ${item.name}, ${w.key}`} className="w-full h-11 rounded-xl border border-gold text-gold font-bold hover:bg-cream">Add</button>}
                 </span>
               </li>
             );
@@ -85,7 +85,7 @@ const SizeSheet: React.FC<{ item: CakeItem; onClose: () => void }> = ({ item, on
 
         {error && <p role="alert" className="notice-error">{error}</p>}
 
-        <button type="button" onClick={() => openCake(item)} className="w-full min-h-11 flex items-center justify-between font-semibold text-berry">
+        <button type="button" onClick={() => openCake(item)} className="w-full min-h-11 flex items-center justify-between font-semibold text-gold">
           Choose another flavour, toppings or candles <ChevronRight className="w-5 h-5 shrink-0" />
         </button>
         {cart.length > 0 && (
@@ -114,7 +114,7 @@ export const AddToCart: React.FC<{ item: CakeItem }> = ({ item }) => {
     <>
       <span ref={ref} onClick={() => keepFocus(ref.current)} className="contents">{qty > 0
         ? <Stepper qty={qty} label={item.name} onChange={change}  />
-        : <button type="button" onClick={() => setIsOpen(true)} aria-haspopup="dialog" aria-label={`Add ${item.name}`} className="h-11 min-w-24 px-5 rounded-full bg-berry text-white font-semibold hover:bg-berry-deep">Add</button>}</span>
+        : <button type="button" onClick={() => setIsOpen(true)} aria-haspopup="dialog" aria-label={`Add ${item.name}`} className="h-11 min-w-24 px-5 rounded-xl berry font-semibold hover:bg-berry-deep">Add</button>}</span>
       {isOpen && <SizeSheet item={item} onClose={() => { setIsOpen(false); keepFocus(ref.current); }} />}
     </>
   );

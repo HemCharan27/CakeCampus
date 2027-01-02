@@ -17,15 +17,15 @@ export const CakeCard: React.FC<{ item: CakeItem; className?: string }> = ({ ite
   };
 
   return (
-    <article className={`flex flex-col ${className}`}>
-      <button onClick={open} className="relative text-left rounded-3xl">
-        <span className="block w-full aspect-5/4 rounded-3xl overflow-hidden bg-blush">
-          <img ref={photo} src={item.images[0]} alt="" loading="lazy" className="w-full h-full object-cover" />
+    <article className={`tilt panel group overflow-hidden pb-4 flex flex-col ${className}`}>
+      <button onClick={open} className="relative text-left rounded-t-[1.25rem] focus-visible:-outline-offset-2!">
+        <span className="block w-full aspect-5/4 overflow-hidden bg-blush">
+          <img ref={photo} src={item.images[0]} alt="" loading="lazy" className="photo w-full h-full object-cover" />
         </span>
-        <DietaryBadge dietary={item.dietary} className="absolute top-3 left-3 bg-white rounded-full pl-2 pr-3 py-1" />
-        <span className="block font-serif text-[1.4rem] leading-tight mt-3.5">{item.name}</span>
+        <DietaryBadge dietary={item.dietary} className="absolute top-3 left-3 bg-bark/90 rounded-full pl-2 pr-3 py-1" />
+        <span className="block font-serif text-[1.4rem] leading-tight mt-3.5 px-4">{item.name}</span>
       </button>
-      <div className="mt-2 flex items-center justify-between gap-3">
+      <div className="mt-auto pt-2 px-4 flex items-center justify-between gap-3">
         <p>{item.weights.length > 1 && <span className="text-muted">From </span>}<span className="text-lg font-bold">{formatPrice(Math.min(...item.weights.map(w => w.price)))}</span></p>
         <AddToCart item={item} />
       </div>

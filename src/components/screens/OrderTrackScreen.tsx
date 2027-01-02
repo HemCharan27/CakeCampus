@@ -63,12 +63,12 @@ export const OrderTrackScreen: React.FC = () => {
   };
 
   const head = <PageHead title="My orders" onBack={() => setCurrentScreen('home')} backLabel="Back to home">
-    {customerToken && <button onClick={refresh} className="min-h-11 px-2 -mr-2 font-semibold text-berry inline-flex items-center gap-1.5"><RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />Refresh</button>}
+    {customerToken && <button onClick={refresh} className="min-h-11 px-2 -mr-2 font-semibold text-gold inline-flex items-center gap-1.5"><RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />Refresh</button>}
   </PageHead>;
   const message = (title: string, text: string, button: string, onClick: () => void) => (
     <>
       {head}
-      <div className="page py-20! text-center space-y-4">
+      <div className="panel max-w-xl mx-2.5 sm:mx-auto mt-4 mb-40 md:mb-16 py-14 px-5 text-center space-y-4">
         <p className="font-serif text-3xl">{title}</p>
         <p className="text-muted">{text}</p>
         <button onClick={onClick} className="btn-primary">{button}</button>
@@ -84,7 +84,7 @@ export const OrderTrackScreen: React.FC = () => {
   if (customerOrders.length === 0 && ordersError) return (
     <>
       {head}
-      <div role="alert" className="py-14 px-5 text-center space-y-4">
+      <div role="alert" className="panel max-w-xl mx-2.5 sm:mx-auto mt-4 py-14 px-5 text-center space-y-4">
         <p className="text-xl font-bold">We couldn’t load your orders</p>
         <p className="text-muted">Your orders are safe. Check your connection and try again.</p>
         <button onClick={refresh} className="btn-line">Try again</button>
@@ -104,7 +104,7 @@ export const OrderTrackScreen: React.FC = () => {
           return (
             <li key={step.key} aria-current={isCurrent ? 'step' : undefined} className="flex gap-3">
               <span className="flex flex-col items-center">
-                <span className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${done ? 'bg-emerald-700 border-emerald-700 text-white' : isCurrent ? 'border-berry' : 'border-ink/30'}`}>
+                <span className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${done ? 'bg-emerald-700 border-emerald-700 text-white' : isCurrent ? 'border-gold' : 'border-ink/30'}`}>
                   {done ? <Check className="w-3.5 h-3.5" strokeWidth={3} /> : isCurrent && <span className="w-2.5 h-2.5 rounded-full bg-berry" />}
                 </span>
                 {!last && <span className={`w-0.5 grow min-h-4 ${done ? 'bg-emerald-700' : 'bg-line'}`} />}
@@ -123,7 +123,7 @@ export const OrderTrackScreen: React.FC = () => {
   return (
     <div className="min-h-dvh md:min-h-0">
       {head}
-      <div className="max-w-3xl md:max-w-7xl mx-auto px-5 sm:px-8 pt-2 pb-40 md:py-10 space-y-4">
+      <div className="max-w-3xl md:max-w-7xl mx-auto px-2.5 sm:px-8 pt-2 pb-40 md:py-6 space-y-4">
         {ordersError && !isLoading && (
           <div role="alert" className="notice-error flex items-center justify-between gap-3">We couldn’t refresh your orders, so this may be out of date.<button onClick={refresh} className="min-h-11 font-bold underline underline-offset-4 whitespace-nowrap">Try again</button></div>
         )}
@@ -134,10 +134,10 @@ export const OrderTrackScreen: React.FC = () => {
           // Payment closes at 6 PM the day before
           const isClosed = needsPayment && isoDay(order.pickupDate) < orderDeadline().earliestPickup;
           return (
-            <section key={order.orderId} className="panel">
+            <section key={order.orderId} className="panel tilt">
               <button onClick={() => setSelectedOrderId(isOpen ? null : order.orderId)} aria-expanded={isOpen} className="w-full p-5 text-left flex items-start gap-3 rounded-3xl">
                 <span className="flex-1 min-w-0">
-                  <span className={`block font-serif text-2xl leading-tight ${isProblem || needsPayment ? 'text-berry' : order.status === 'COMPLETED' ? '' : 'text-emerald-800'}`}>{STATUS_LABELS[order.status]}</span>
+                  <span className={`block font-serif text-2xl leading-tight ${isProblem || needsPayment ? 'text-gold' : order.status === 'COMPLETED' ? '' : 'text-good-ink'}`}>{STATUS_LABELS[order.status]}</span>
                   <span className="block mt-1.5">{order.items.map(i => `${i.qty} × ${i.cakeNameSnapshot}`).join(', ')}</span>
                   <span className="block text-sm text-muted mt-0.5">Collect {pickupDay(order.pickupDate)}</span>
                 </span>
@@ -152,17 +152,17 @@ export const OrderTrackScreen: React.FC = () => {
                     {isProblem ? (
                       order.status === 'CANCELLED'
                         ? <p className="notice-error">This order was cancelled. {order.payment?.verificationStatus === 'VERIFIED' ? <>You paid for it, so call us on {callUs} about your money.</> : 'Contact us if you have a question about it.'}</p>
-                        : <p className="p-4 rounded-2xl bg-amber-50 text-amber-950"><strong>We couldn’t confirm your payment.</strong> {order.payment?.rejectionReason}<span className="block mt-1">If the money has left your account, don’t pay again. Call us on {callUs}.</span></p>
+                        : <p className="p-4 rounded-2xl bg-warn text-warn-ink"><strong>We couldn’t confirm your payment.</strong> {order.payment?.rejectionReason}<span className="block mt-1">If the money has left your account, don’t pay again. Call us on {callUs}.</span></p>
                     ) : !isClosed && timeline(order)}
                     {needsPayment && <>
-                      {isClosed && <p className="p-4 rounded-2xl bg-amber-50 text-amber-950"><strong>Ordering for this day has closed, so you can’t pay for this order any more.</strong> If you already paid, check your payment or call us on {callUs}.</p>}
-                      {!isClosed && order.payment?.upiId && <p className="p-4 rounded-2xl bg-amber-50 text-amber-950"><strong>Already paid by UPI?</strong> Don’t pay again. Call us on {callUs}.</p>}
+                      {isClosed && <p className="p-4 rounded-2xl bg-warn text-warn-ink"><strong>Ordering for this day has closed, so you can’t pay for this order any more.</strong> If you already paid, check your payment or call us on {callUs}.</p>}
+                      {!isClosed && order.payment?.upiId && <p className="p-4 rounded-2xl bg-warn text-warn-ink"><strong>Already paid by UPI?</strong> Don’t pay again. Call us on {callUs}.</p>}
                       <button onClick={() => openPayment(order.orderId)} className={`w-full ${isClosed ? 'btn-line' : 'btn-primary'}`}>{isClosed ? 'Check my payment' : `Pay ${formatPrice(order.totalAmount)}`}</button>
                     </>}
                   </div>
 
                   <div className="space-y-4 border-t border-line pt-4">
-                    <p className="flex gap-3"><MapPin className="w-5 h-5 text-berry shrink-0 mt-0.5" /><span><span className="font-semibold">{order.pickupPoint}</span><span className="block text-sm text-muted">{[order.college, pickupDay(order.pickupDate)].filter(Boolean).join(', ')}</span></span></p>
+                    <p className="flex gap-3"><MapPin className="w-5 h-5 text-gold shrink-0 mt-0.5" /><span><span className="font-semibold">{order.pickupPoint}</span><span className="block text-sm text-muted">{[order.college, pickupDay(order.pickupDate)].filter(Boolean).join(', ')}</span></span></p>
                     <ul className="space-y-2.5">
                       {order.items.map((item, idx) => (
                         <li key={idx} className="flex justify-between gap-4">
@@ -184,7 +184,7 @@ export const OrderTrackScreen: React.FC = () => {
             </section>
           );
         })}
-        <p className="text-sm text-muted">{missingOrder}</p>
+        <p className="panel px-5 py-3 text-sm text-muted">{missingOrder}</p>
       </div>
     </div>
   );
